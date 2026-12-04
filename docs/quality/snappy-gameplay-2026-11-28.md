@@ -27,10 +27,9 @@ free of Flutter, Flame and Riverpod dependencies.
 
 ## Rules and interaction
 
-New local matches explicitly select ludo-lovers-current@2: existing six/capture
-bonuses plus finish bonus and third-six forfeiture. Old current@1 saves retain their
-serialized rules and old finish/six behavior; Classic/Quick/TeamUp policies are
-unchanged. Seating schema versions remain independent. Rule semantics are engine
+New local matches retain ludo-lovers-current@1 by owner decision. Experimental
+current@2 is not the default; explicit snapshots retain their serialized rules.
+Classic/Quick/TeamUp policies are unchanged. Seating schema versions remain independent. Rule semantics are engine
 flags, not conditions invented by the widgets. Restart retains the selected profile.
 
 The pawn-sheet implementation and its footer/menu entry points are deleted.
