@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/features/home/home_screen.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
 import 'package:ludo_lovers/src/game/domain/match_configuration.dart';
+import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/ai/seeded_ludo_ai.dart';
 import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_store.dart';
 import 'wait_for_board_artwork.dart';
@@ -86,6 +87,9 @@ Future<void> verifyLocalModeNavigation(
           : 'native-${initial.game.configuration.id}-match',
     );
     expect(initial.game.configuration.activePlayers, hasLength(fixture.$2));
+    if (fixture.$1 == MatchMode.compatibility) {
+      expect(initial.game.ruleProfile, LudoRuleProfile.currentV1);
+    }
     expect(
       initial.game.configuration.version,
       fixture.$1 == MatchMode.compatibility ? 2 : 1,
@@ -123,7 +127,11 @@ Future<void> verifyLocalModeNavigation(
   await tap(const Key('open_mode_selection'));
   await tap(const Key('mode_compatibility'));
   final difficulty = find.byKey(const Key('ai_difficulty'));
-  await tester.ensureVisible(difficulty);
+  await tester.scrollUntilVisible(
+    difficulty,
+    180,
+    scrollable: find.byType(Scrollable).first,
+  );
   await settled();
   await tester.tap(difficulty);
   await settled();
@@ -143,6 +151,12 @@ Future<void> verifyLocalModeNavigation(
   await tester.pageBack();
   await settled();
   await tap(const Key('mode_compatibility'));
+  await tester.scrollUntilVisible(
+    difficulty,
+    180,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await settled();
   expect(
     tester.widget<DropdownButton<LudoAiDifficulty>>(difficulty).value,
     LudoAiDifficulty.hard,

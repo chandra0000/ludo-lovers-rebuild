@@ -1,0 +1,67 @@
+{
+  "trackedFiles": 418,
+  "topLevel": {
+    ".github": 21,
+    ".gitignore": 1,
+    "README.md": 1,
+    "SECURITY.md": 1,
+    "apps": 309,
+    "docs": 82,
+    "scripts": 3
+  },
+  "dartFiles": 217,
+  "testDartFiles": 115,
+  "workflowFiles": 7,
+  "largestDartFiles": [
+    {
+      "path": "apps/mobile/lib/src/game/domain/ludo_game.dart",
+      "lines": 1249
+    },
+    {
+      "path": "apps/mobile/lib/src/features/match/match_screen.dart",
+      "lines": 969
+    },
+    {
+      "path": "apps/mobile/test/ludo_game_test.dart",
+      "lines": 890
+    },
+    {
+      "path": "apps/mobile/test/app_test.dart",
+      "lines": 619
+    },
+    {
+      "path": "apps/mobile/lib/src/features/setup/game_setup_screen.dart",
+      "lines": 612
+    },
+    {
+      "path": "apps/mobile/lib/features/game/presentation/widgets/beveled_3d_dice.dart",
+      "lines": 610
+    },
+    {
+      "path": "apps/mobile/lib/src/game/domain/board_geometry.dart",
+      "lines": 447
+    },
+    {
+      "path": "apps/mobile/integration_test/support/gameplay_recording.dart",
+      "lines": 422
+    },
+    {
+      "path": "apps/mobile/lib/src/features/home/home_screen.dart",
+      "lines": 404
+    },
+    {
+      "path": "apps/mobile/test/modes/team_up_domain_test.dart",
+      "lines": 401
+    }
+  ],
+  "potentialSecretFiles": [],
+  "textFilesRead": 360,
+  "placeholderLocations": [],
+  "protectedAssets": {
+    "apps/mobile/assets/images/board/extracted/board_exact.webp": "094ecd06ca5bbd89b86912d9a6418455dbfb3721ec990839a084e2f8bfabd85d",
+    "apps/mobile/assets/images/branding/ludo_lovers_icon.webp": "ba8aba9f3486fa01939bafca8bea6e74a6a99bf00861dab163d8224f7dfb9793"
+  },
+  "sourceCommit": "5f8ec353604946be92c68e90f29a694ce6f50a6e",
+  "mainCommit": "ef335c871fda69e63404fa47c84c7a743bdb62b2",
+  "method": "Tracked-file inventory and UTF-8 source scan; semantic review concentrated on startup, setup/navigation, scene readiness, session, persistence, geometry contracts, recording and CI. Not a line-by-line security certification."
+}

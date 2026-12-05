@@ -29,7 +29,7 @@ class LudoRuleProfile {
     version: 1,
   );
 
-  /// Owner-approved brisk local rules. Existing saves retain currentV1.
+  /// Non-default experimental local rules. New matches retain currentV1.
   static const currentV2 = LudoRuleProfile(
     id: 'ludo-lovers-current',
     version: 2,
