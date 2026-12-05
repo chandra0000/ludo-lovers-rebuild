@@ -93,7 +93,7 @@ class _MatchScreenState extends State<MatchScreen>
   late final MatchCommandController _matchController = MatchCommandController(
     _newMatchSession(
       widget.initialGame ??
-          LudoGame.initial(ruleProfile: LudoRuleProfile.currentV2),
+          LudoGame.initial(ruleProfile: LudoRuleProfile.currentV1),
     ),
   );
 
@@ -846,7 +846,7 @@ class _MatchScreenState extends State<MatchScreen>
       if (action == 'rules') {
         final profile = _game.ruleProfile;
         final summary =
-            '${profile.id == 'ludo-lovers-current' && profile.version == 1 ? 'Legacy local rules retained for this saved match.' : ModeRegistry.definition(_game.configuration.mode).description}\n\n'
+            '${ModeRegistry.definition(_game.configuration.mode).description}\n\n'
             'Profile: ${profile.id}@${profile.version}. Exact finish required.\n'
             'Bonus on six: ${profile.extraTurnOnSix ? 'yes' : 'no'}; '
             'capture: ${profile.extraTurnOnCapture ? 'yes' : 'no'}; '
