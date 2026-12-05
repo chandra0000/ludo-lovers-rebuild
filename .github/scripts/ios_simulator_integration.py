@@ -15,8 +15,20 @@ DIAGNOSTICS = Path('../../simulator-diagnostics')
 
 def run(stage, args, seconds, capture=False, env=None):
     print(f'IOS STAGE: {stage}', flush=True)
-    return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
-                          stdout=subprocess.PIPE if capture else None).stdout
+    started = time.monotonic()
+    outcome = 'success'
+    try:
+        return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
+                              stdout=subprocess.PIPE if capture else None).stdout
+    except (subprocess.SubprocessError, OSError):
+        outcome = 'failure'
+        raise
+    finally:
+        DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
+        with (DIAGNOSTICS / 'stages.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(stage=stage, outcome=outcome,
+                elapsedSeconds=round(time.monotonic() - started, 3),
+                deadlineSeconds=seconds)) + '\n')
 
 
 def vm_ready(uri):
@@ -35,6 +47,10 @@ def main():
     unified = None
     unified_log = None
     try:
+        # Compile before booting an idle simulator competing with Xcode.
+        # Keep the original build deadline; stage timings retain failures.
+        run('build integration app', ['flutter', 'build', 'ios', '--simulator', '--debug', '--no-codesign', '--no-pub',
+            '--target=integration_test/app_navigation_test.dart', '--dart-define=LUDO_ENABLE_UNRELEASED_MODES=true'], 300)
         devices = json.loads(run('discover runtimes', ['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], 30, True))['devices']
         types = json.loads(run('discover device types', ['xcrun', 'simctl', 'list', 'devicetypes', '-j'], 30, True))['devicetypes']
         type_ids = {item['name']: item['identifier'] for item in types}
@@ -52,8 +68,6 @@ def main():
         print(f'Selected {template["name"]}, {runtime}, {device_id}', flush=True)
         run('boot', ['xcrun', 'simctl', 'boot', device_id], 30)
         run('boot readiness', ['xcrun', 'simctl', 'bootstatus', device_id, '-b'], 180)
-        run('build integration app', ['flutter', 'build', 'ios', '--simulator', '--debug', '--no-codesign', '--no-pub',
-            '--target=integration_test/app_navigation_test.dart', '--dart-define=LUDO_ENABLE_UNRELEASED_MODES=true'], 300)
         app = Path('build/ios/iphonesimulator/Runner.app').resolve()
         with (app / 'Info.plist').open('rb') as stream:
             bundle_id = plistlib.load(stream)['CFBundleIdentifier']

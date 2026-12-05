@@ -55,3 +55,9 @@ distinct evidence classes. No review-stack PR is automatically merged.
 The [2026-11-19 composition update](quality/responsive-profile-composition-2026-11-19.md)
 implements the owner's larger responsive avatars, logo between the top profiles,
 smaller social icons and richer static backdrop. The board and engine remain unchanged.
+
+## Current resumption checkpoint
+
+See [the 5 December repository review](quality/repository-resumption-review-2026-12-05.md)
+for the verified main versus open implementation stack, compact acceptance defect,
+upstream rule-default reconciliation, native video evidence and remaining release gates.
