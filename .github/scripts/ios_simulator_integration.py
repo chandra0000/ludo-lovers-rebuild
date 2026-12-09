@@ -2,6 +2,7 @@
 """Bound build/install/launch/attach separately; never silently wait after Xcode."""
 import json
 import os
+import re
 from pathlib import Path
 import plistlib
 import socket
@@ -39,6 +40,34 @@ def vm_ready(uri):
         return False
 
 
+def capture_launch_failure(device_id, port, error):
+    """Best-effort diagnostics never replace the original failed acceptance."""
+    record = {'errorType': type(error).__name__, 'error': str(error),
+              'simulator': device_id, 'requestedVmPort': port, 'commands': []}
+    commands = []
+    if device_id and re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', device_id):
+        image = DIAGNOSTICS / ('failed-launch-' + device_id + '.png')
+        commands.extend([
+            ['xcrun', 'simctl', 'io', device_id, 'screenshot', str(image)],
+            ['xcrun', 'simctl', 'spawn', device_id, 'launchctl', 'list'],
+        ])
+        if isinstance(port, int) and 0 < port <= 65535:
+            commands.append(['lsof', '-nP', '-iTCP:' + str(port), '-sTCP:LISTEN'])
+    for command in commands:
+        try:
+            result = subprocess.run(command, timeout=10, capture_output=True,
+                                    text=True, errors='replace', check=False)
+            record['commands'].append(dict(command=command, code=result.returncode,
+                stdout=result.stdout[:65536], stderr=result.stderr[:65536],
+                truncated=len(result.stdout) > 65536 or len(result.stderr) > 65536))
+        except (OSError, subprocess.SubprocessError) as diagnostic_error:
+            record['commands'].append(dict(command=command, error=str(diagnostic_error)))
+    try:
+        (DIAGNOSTICS / 'launch-failure.json').write_text(json.dumps(record, indent=2))
+    except OSError as diagnostic_error:
+        print(f'Failure diagnostic write failed: {diagnostic_error}', flush=True)
+
+
 def main():
     DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
     device_id = None
@@ -46,6 +75,7 @@ def main():
     log = None
     unified = None
     unified_log = None
+    port = None
     try:
         # Compile before booting an idle simulator competing with Xcode.
         # Keep the original build deadline; stage timings retain failures.
@@ -114,6 +144,9 @@ def main():
             env={**os.environ, 'VM_SERVICE_URL': uri})
         run('verify native PNGs', ['python3', 'tool/verify_responsive_screenshots.py',
             '--native-directory', 'test-artifacts/native'], 30)
+    except Exception as error:
+        capture_launch_failure(device_id, port, error)
+        raise
     finally:
         if unified is not None and unified.poll() is None:
             unified.terminate()
