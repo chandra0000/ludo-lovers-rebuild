@@ -5,6 +5,7 @@ import 'package:ludo_lovers/src/features/home/home_screen.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
 import 'package:ludo_lovers/src/game/domain/match_configuration.dart';
 import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_store.dart';
+import 'wait_for_board_artwork.dart';
 
 /// Shared by fast widget regression and installed Android/iOS smoke tests.
 Future<void> verifyLocalModeNavigation(
@@ -36,13 +37,15 @@ Future<void> verifyLocalModeNavigation(
         return MaterialApp(
           theme: app.theme,
           debugShowCheckedModeBanner: false,
-          home: const HomeScreen(allowInternalModes: true),
+          home: const HomeScreen(allowInternalModes: false),
         );
       },
     ),
   );
   await settled();
   for (final fixture in [
+    (MatchMode.compatibility, 2),
+    (MatchMode.compatibility, 3),
     (MatchMode.classic, 2),
     (MatchMode.quick, 3),
     (MatchMode.teamUp, 4),
@@ -72,11 +75,20 @@ Future<void> verifyLocalModeNavigation(
     await tester.tap(start);
     await settled();
     expect(find.byKey(const Key('board_artwork')), findsOneWidget);
+    await waitForBoardArtwork(tester);
     expect(find.byKey(const Key('roll_dice')), findsOneWidget);
     final initial = (await const SavedMatchStore().load())!;
     expect(initial.game.configuration.mode, fixture.$1);
-    await capture?.call('native-${initial.game.configuration.id}-match');
+    await capture?.call(
+      fixture.$1 == MatchMode.compatibility
+          ? 'native-local-${fixture.$2}-match'
+          : 'native-${initial.game.configuration.id}-match',
+    );
     expect(initial.game.configuration.activePlayers, hasLength(fixture.$2));
+    expect(
+      initial.game.configuration.version,
+      fixture.$1 == MatchMode.compatibility ? 2 : 1,
+    );
     await tap(const Key('roll_dice'));
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
@@ -94,9 +106,14 @@ Future<void> verifyLocalModeNavigation(
     expect(find.byKey(const Key('resume_saved_match')), findsOneWidget);
     await tap(const Key('resume_saved_match'));
     expect(find.byType(MatchScreen), findsOneWidget);
+    await waitForBoardArtwork(tester);
     expect(
       (await const SavedMatchStore().load())!.game.configuration.mode,
       fixture.$1,
+    );
+    expect(
+      (await const SavedMatchStore().load())!.game.configuration.activePlayers,
+      hasLength(fixture.$2),
     );
     await leave(); // resume -> Home
     expect(find.byKey(const Key('open_mode_selection')), findsOneWidget);

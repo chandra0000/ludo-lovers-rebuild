@@ -1,36 +1,30 @@
 import 'package:flutter/material.dart';
 import 'royal_crown.dart';
+import 'match_assets.dart';
 
 class RoyalGameHeader extends StatelessWidget {
   const RoyalGameHeader({
     super.key,
     required this.onExit,
     required this.trailing,
+    required this.status,
   });
   final VoidCallback onExit;
   final Widget trailing;
+  final Widget status;
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) => Row(
         key: const Key('match_top_rail'),
-        alignment: Alignment.center,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              key: const Key('exit_match'),
-              tooltip: 'Exit match',
-              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-              onPressed: onExit,
-              icon: const Icon(
-                Icons.arrow_back,
-                color: Color(0xFFFFE3A0),
-              ),
-            ),
+          IconButton(
+            key: const Key('exit_match'),
+            tooltip: 'Exit match',
+            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+            onPressed: onExit,
+            icon: const Icon(Icons.arrow_back, color: Color(0xFFFFE3A0)),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(width: 48, height: 48, child: trailing),
-          ),
+          Expanded(child: status),
+          SizedBox(width: 48, height: 48, child: trailing),
         ],
       );
 }
@@ -55,11 +49,12 @@ class RoyalBrandMark extends StatelessWidget {
           children: [
             Positioned.fill(
               child: ClipOval(
-                child: Image.asset(
-                  'assets/images/branding/ludo_lovers_icon.webp',
+                child: Image(
+                  image: MatchAssets.logo,
                   key: const Key('match_brand_mark'),
-                  cacheWidth: 216,
                   semanticLabel: 'Ludo Lovers',
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Center(child: RoyalCrown(size: 48)),
                 ),
               ),
             ),

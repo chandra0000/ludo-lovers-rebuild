@@ -1,3 +1,4 @@
+import 'package:ludo_lovers/src/features/board_preview/board_preview_screen.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -55,7 +56,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
 
       expect(find.text('LUDO LOVERS'), findsOneWidget);
-      expect(find.text('PLAY • CONNECT • LOVE'), findsOneWidget);
+      expect(find.text('VS Computer'), findsOneWidget);
       expect(find.byKey(const Key('brand_logo')), findsOneWidget);
       expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
 
@@ -69,19 +70,16 @@ void main() {
     },
   );
 
-  testWidgets('first launch shows onboarding and skip reaches home',
+  testWidgets('first launch goes straight from splash to Play Now',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const LudoLoversApp());
     expect(find.byKey(const Key('splash_background')), findsOneWidget);
     expect(find.text('LUDO LOVERS'), findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 1800));
     await tester.pumpAndSettle();
 
-    expect(find.text('WELCOME TO LUDO LOVERS'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('skip_onboarding')));
-    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.text('LUDO LOVERS'), findsOneWidget);
     expect(find.byKey(const Key('brand_logo')), findsOneWidget);
     expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
@@ -122,6 +120,7 @@ void main() {
     ]) {
       tester.view.physicalSize = viewport;
       await tester.pumpWidget(const MaterialApp(home: MatchScreen()));
+      await waitForBoardArtwork(tester);
       await tester.pump();
 
       final canvas = tester.getSize(find.byKey(const Key('match_canvas')));
@@ -151,6 +150,7 @@ void main() {
     tester.view.physicalSize = const Size(393, 873);
 
     await tester.pumpWidget(const MaterialApp(home: MatchScreen()));
+    await waitForBoardArtwork(tester);
     await tester.pump();
 
     final canvasRect = tester.getRect(find.byKey(const Key('match_canvas')));
@@ -181,6 +181,7 @@ void main() {
     tester.view.physicalSize = const Size(393, 873);
 
     await tester.pumpWidget(const MaterialApp(home: MatchScreen()));
+    await waitForBoardArtwork(tester);
     await tester.pump(const Duration(milliseconds: 250));
 
     await _capturePng(
@@ -217,6 +218,7 @@ void main() {
         home: MatchScreen(rollDice: () => rolls[rollIndex++]),
       ),
     );
+    await waitForBoardArtwork(tester);
 
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
@@ -224,11 +226,10 @@ void main() {
       tester
           .widget<LuxuryDiceButton>(find.byKey(const Key('animated_dice')))
           .targetValue,
-      6,
+      isNull,
     );
 
     await waitForBoardArtwork(tester);
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
     await tester.pumpAndSettle();
     // One tap now commits the legal pawn move; six grants another turn.
     expect(find.byKey(const Key('destination_preview')), findsNothing);
@@ -242,7 +243,10 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('roll_dice')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(); // Establish the tumble ticker at time zero.
+    await tester.pump(const Duration(milliseconds: 501));
+    expect(find.bySemanticsLabel('Dice rolling'), findsNothing);
     expect(
       tester
           .widget<LuxuryDiceButton>(find.byKey(const Key('animated_dice')))
@@ -251,17 +255,17 @@ void main() {
     );
 
     // Only the pawn already on the track can use a non-six roll, so it moves
-    // automatically after the dice reveal and 350 ms anticipation window.
+    // automatically after the dice reveal and 180 ms anticipation window.
     expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 349));
+    await tester.pump(const Duration(milliseconds: 179));
     expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1));
-    expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
   });
 
-  testWidgets(
-      'offers a chooser when multiple legal pawns share a cell on compact phones',
+  testWidgets('moves a shared-cell pawn directly on compact phones',
       (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -279,6 +283,7 @@ void main() {
         home: MatchScreen(initialGame: game, rollDice: () => 2),
       ),
     );
+    await waitForBoardArtwork(tester);
 
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
@@ -286,23 +291,18 @@ void main() {
         tester.getRect(find.byKey(const Key('pawn_orange_0')));
     final secondHitTarget =
         tester.getRect(find.byKey(const Key('pawn_orange_1')));
-    expect(firstHitTarget.width, greaterThanOrEqualTo(44));
-    expect(firstHitTarget.height, greaterThanOrEqualTo(44));
-    expect(secondHitTarget.width, greaterThanOrEqualTo(44));
-    expect(secondHitTarget.height, greaterThanOrEqualTo(44));
+    expect(firstHitTarget.width, greaterThanOrEqualTo(48));
+    expect(firstHitTarget.height, greaterThanOrEqualTo(48));
+    expect(secondHitTarget.width, greaterThanOrEqualTo(48));
+    expect(secondHitTarget.height, greaterThanOrEqualTo(48));
 
     await waitForBoardArtwork(tester);
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
+    await tester.tap(find.byKey(const Key('pawn_orange_1')));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Choose a pawn'), findsOneWidget);
-    expect(find.text('Pawn 1'), findsOneWidget);
-    expect(find.text('Pawn 2'), findsOneWidget);
-
-    await tester.tap(find.text('Pawn 2'));
-    await tester.pumpAndSettle();
-    // Choosing from a shared-cell sheet is the single move selection.
+    expect(find.text('Pawn 1'), findsNothing);
+    expect(find.text('Pawn 2'), findsNothing);
     expect(find.byKey(const Key('destination_preview')), findsNothing);
     expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
   });
@@ -316,6 +316,7 @@ void main() {
         ),
       ),
     );
+    await waitForBoardArtwork(tester);
 
     await tester.pump(const Duration(milliseconds: 460));
     await tester.pump();
@@ -357,6 +358,7 @@ void main() {
         home: MatchScreen(rollDice: () => 4),
       ),
     );
+    await waitForBoardArtwork(tester);
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pump();
     expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
@@ -376,16 +378,19 @@ void main() {
           home: MatchScreen(rollDice: () => 6),
         ),
       );
-      await tester.tap(find.byKey(const Key('roll_dice')));
-      await tester.pumpAndSettle();
-
+      await waitForBoardArtwork(tester);
       final pawn = find.byKey(const Key('pawn_orange_0'));
       final start = tester.getTopLeft(pawn);
       await waitForBoardArtwork(tester);
-      await tester.tap(pawn);
+      await tester.tap(find.byKey(const Key('roll_dice')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 421));
       // The first frame establishes the ticker start time; advance it only
       // after that frame so this assertion samples actual interpolation.
       await tester.pump();
+      await tester
+          .pump(Duration.zero); // Flush the zero-delay deployment timer.
+      await tester.pump(); // Establish its movement ticker.
       await tester.pump(const Duration(milliseconds: 55));
       final inMotion = tester.getTopLeft(pawn);
       expect(inMotion, isNot(start));
@@ -415,14 +420,13 @@ void main() {
           ),
         ),
       );
+      await waitForBoardArtwork(tester);
 
       await tester.tap(find.byKey(const Key('roll_dice')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 421));
       expect(rollCount, 1);
 
-      final pawn = find.byKey(const Key('pawn_orange_0'));
-      await waitForBoardArtwork(tester);
-      await tester.tap(pawn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
 
@@ -456,13 +460,14 @@ void main() {
         ),
       ),
     );
+    await waitForBoardArtwork(tester);
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
     await waitForBoardArtwork(tester);
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
-    await tester.pumpAndSettle();
     final saved = await const SavedMatchStore().load();
-    expect(saved!.game.players.first.pawnProgress[0], 0);
+    expect(saved!.game.stateVersion, 2);
+    expect(saved.game.appliedCommandIds, hasLength(2));
+    expect(saved.game.players.first.pawnProgress[0], 0);
     expect(saved.game.diceValue, isNull);
     expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     expect(find.byKey(const Key('pawn_orange_0')), findsOneWidget);
@@ -481,11 +486,12 @@ void main() {
         home: MatchScreen(initialGame: game, rollDice: () => 1),
       ),
     );
+    await waitForBoardArtwork(tester);
 
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
     // Exactly one pawn can move, so the match screen moves it automatically
-    // after the 350 ms anticipation window.
+    // after the 180 ms anticipation window.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
@@ -506,6 +512,7 @@ void main() {
         home: MatchScreen(initialGame: game, rollDice: () => 1),
       ),
     );
+    await waitForBoardArtwork(tester);
 
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
@@ -515,6 +522,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PAWN HOME!'), findsOneWidget);
+    expect(find.byKey(const Key('home_token_orange_0')), findsOneWidget);
   });
 
   testWidgets(
@@ -572,11 +580,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('open_game_setup')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('open_board_preview')),
-      300,
-    );
-    await tester.tap(find.byKey(const Key('open_board_preview')));
+    expect(find.byKey(const Key('open_board_preview')), findsNothing);
+    await tester.pumpWidget(const MaterialApp(home: BoardPreviewScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('BOARD PREVIEW'), findsOneWidget);

@@ -33,8 +33,15 @@ class ModeSelectionScreen extends StatelessWidget {
                     (
                       id: 'duel',
                       label: 'Two-player 1v1',
-                      mode: MatchMode.classic,
+                      mode: MatchMode.compatibility,
                       count: 2,
+                      computer: false
+                    ),
+                    (
+                      id: 'three',
+                      label: 'Three-player local',
+                      mode: MatchMode.compatibility,
+                      count: 3,
                       computer: false
                     ),
                     (
@@ -105,7 +112,7 @@ class ModeSelectionScreen extends StatelessWidget {
                             allowInternal: allowInternalModes,
                           )
                               ? '${mode.playerCounts.join(' / ')} players · Offline'
-                              : 'COMING SOON · Acceptance pending',
+                              : 'Team play is coming soon',
                           style: const TextStyle(color: Colors.white70),
                         ),
                         const SizedBox(height: 8),

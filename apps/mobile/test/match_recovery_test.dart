@@ -1,3 +1,4 @@
+import 'support/wait_for_board_artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
@@ -21,12 +22,15 @@ void main() {
         ),
       ),
     );
+    await waitForBoardArtwork(tester);
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pump();
 
-    expect(find.text('THREE SIXES — TURN PASSED'), findsOneWidget);
+    expect(find.bySemanticsLabel('Dice rolling'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 421));
+    expect(find.text('Three 6s! Turn passed'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('GREEN · AI TURN')), findsOneWidget);
 
     // The penalized roll has no dice result to animate. The AI must still
@@ -53,6 +57,7 @@ void main() {
         ),
       ),
     );
+    await waitForBoardArtwork(tester);
     await tester.pump();
     await tester.pumpAndSettle();
     // The restored roll has no legal move; allow its 600 ms presentation delay.

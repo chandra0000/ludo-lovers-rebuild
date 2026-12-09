@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/app.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
+import 'package:ludo_lovers/src/features/match/match_assets.dart';
+import 'package:ludo_lovers/src/features/match/royal_backdrop.dart';
+import 'package:ludo_lovers/src/theme/app_typography.dart';
 import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/match_player_profile.dart';
 import 'package:ludo_lovers/src/game/domain/persistence/saved_match.dart';
@@ -71,6 +74,70 @@ void registerGameplayRecording({bool realTime = true}) {
         List<int> rolls, {
         Set<PlayerColor> ai = const {},
       }) async {
+        if (snapshots.isNotEmpty) {
+          await tester.pumpWidget(
+            Builder(
+              builder: (context) {
+                final app = const LudoLoversApp().build(context) as MaterialApp;
+                return MaterialApp(
+                  theme: app.theme,
+                  debugShowCheckedModeBanner: false,
+                  home: Scaffold(
+                    body: RoyalBackdrop(
+                      child: SafeArea(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const ClipOval(
+                                  child: Image(
+                                    image: MatchAssets.logo,
+                                    width: 88,
+                                    height: 88,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                const Text(
+                                  'SEEDED QA SCENARIO',
+                                  style: AppTypography.status,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  label.startsWith('staged-capture')
+                                      ? 'Capture and AI demonstration'
+                                      : 'Victory and rematch demonstration',
+                                  style: AppTypography.status,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Positions and AI seats are reset for this scenario.',
+                                  style: AppTypography.body,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const Offstage(
+                                  child: Image(
+                                    image: MatchAssets.board,
+                                    width: 1,
+                                    height: 1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+          mark('qa-transition-$label');
+          await wait(900);
+        }
         snapshots.clear();
         var nextRoll = 0;
         final profiles = MatchPlayerProfile.local(
@@ -130,6 +197,19 @@ void registerGameplayRecording({bool realTime = true}) {
           ),
         );
         mark(label);
+        final board = find.byKey(const Key('board_artwork'));
+        final image = tester.widget<Image>(
+          find.ancestor(of: board, matching: find.byType(Image)),
+        );
+        await tester.runAsync(
+          () => Future.wait([
+            for (final provider in [image.image, MatchAssets.logo])
+              precacheImage(provider, tester.element(board)),
+          ]).timeout(const Duration(seconds: 10)),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
         await wait(2000);
       }
 
@@ -152,7 +232,17 @@ void registerGameplayRecording({bool realTime = true}) {
         expect(rolled.diceValue, value);
         expect(rolled.events.whereType<DiceRolled>().single.value, value);
         expect(rolled.appliedCommandIds.length, version + 1);
-        if (duplicate) expect(getGame().stateVersion, version + 1);
+        if (duplicate) {
+          expect(
+            snapshots.where(
+              (s) =>
+                  s.game.stateVersion > version &&
+                  s.game.events.whereType<DiceRolled>().isNotEmpty,
+            ),
+            hasLength(1),
+          );
+          expect(getGame().stateVersion, lessThanOrEqualTo(version + 2));
+        }
         expect(
           tester
               .widget<LuxuryDiceButton>(find.byType(LuxuryDiceButton))
@@ -182,10 +272,7 @@ void registerGameplayRecording({bool realTime = true}) {
           [6, 3],
         );
         await roll(6, duplicate: true);
-        await tap('accessible_pawn_chooser');
         await wait(1000);
-        await tester.tap(find.text('Pawn 1'));
-        await tester.pump();
         // Repeated pawn input while movement is busy cannot duplicate a command.
         await tester.tap(
           find.byKey(const Key('pawn_orange_0')),

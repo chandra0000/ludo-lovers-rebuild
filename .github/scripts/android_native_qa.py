@@ -23,12 +23,56 @@ def adb(*args, timeout=15, binary=False):
                                    text=not binary)
 
 
+def wait_for_display(seconds=30):
+    """Require responsive WindowManager before installation/recording, not just ADB."""
+    deadline = time.monotonic() + seconds
+    transcript = VIDEO / 'display-readiness.jsonl'
+    while time.monotonic() < deadline:
+        values = []
+        for probe in ['size', 'density']:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            command = ['adb', '-s', SERIAL, 'shell', 'wm', probe]
+            try:
+                result = subprocess.run(command, capture_output=True, text=True,
+                                        timeout=min(5, remaining), check=False)
+                entry = {'probe': probe, 'code': result.returncode,
+                         'stdout': result.stdout, 'stderr': result.stderr}
+                pattern = r'(?:Physical|Override) ' + probe + r':\s*(\d+x\d+|\d+)'
+                matches = re.findall(pattern, result.stdout)
+                if result.returncode == 0 and matches:
+                    values.append((probe, matches[-1], result.stdout))
+            except subprocess.TimeoutExpired as error:
+                entry = {'probe': probe, 'timeout': True,
+                         'stdout': str(error.stdout), 'stderr': str(error.stderr)}
+            with transcript.open('a') as log:
+                log.write(json.dumps(entry) + '\n')
+        if len(values) == 2:
+            expected = os.environ.get('LUDO_CAPTURE_SIZE')
+            if expected and values[0][1] != expected:
+                raise RuntimeError('Android display differs from requested viewport: '
+                                   + values[0][1] + ' != ' + expected)
+            return '\n'.join(value[2].strip() for value in values) + '\n'
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(1, remaining))
+    raise RuntimeError('Android WindowManager not ready within bounded display probe; '
+                       'see display-readiness.jsonl (application not installed)')
+
+
 def screenshot(name):
     if not re.fullmatch(r'[a-z0-9-]+', name):
         raise ValueError('Invalid capture name')
     data = adb('exec-out', 'screencap', '-p', binary=True)
     if not data.startswith(b'\x89PNG\r\n\x1a\n') or len(data) < 1000:
         raise RuntimeError('Invalid native screenshot: ' + name)
+    expected = os.environ.get('LUDO_CAPTURE_SIZE')
+    if expected:
+        width = int.from_bytes(data[16:20], 'big')
+        height = int.from_bytes(data[20:24], 'big')
+        if f'{width}x{height}' != expected:
+            raise RuntimeError(f'{name}: captured {width}x{height}, expected {expected}')
     (OUT / (name + '.png')).write_bytes(data)
 
 
@@ -110,7 +154,16 @@ class Recorder:
                 # API33 may hang in MediaCodec release AFTER MOOV/fsync/close.
                 # Terminate only after PID-scoped durable-file evidence matches.
                 if result is None:
-                    adb('shell', 'kill', '-9', str(self.pid))
+                    try:
+                        adb('shell', 'kill', '-9', str(self.pid))
+                    except subprocess.CalledProcessError:
+                        # Natural codec exit can race the final kill. Accept
+                        # only a responsive device proving this PID exited;
+                        # durable MOOV/fsync/file-size evidence already exists.
+                        status = adb('shell', f'if kill -0 {self.pid} 2>/dev/null; '
+                                     'then echo alive; else echo exited; fi').strip()
+                        if status != 'exited':
+                            raise
                     # The shell transport can retain an inherited output FD
                     # even after remote kill. Close only this recording client.
                     self.close()
@@ -154,9 +207,9 @@ def tap_label(label, nodes):
     return False
 
 
-def branding_prelude(recorder):
+def branding_prelude():
     """Actual normal entrypoint, launcher and cold startup before seeded integration.
-    Native screenrecord remains continuous across the disclosed test APK switch.
+    Branding uses native screenshots. Video starts at the seeded gameplay marker.
     """
     package = 'com.ludolovers.ludo_lovers'
     baseline = list(Path('test-artifacts/baseline-apk').rglob('*.apk'))
@@ -165,7 +218,7 @@ def branding_prelude(recorder):
     adb('install', '-r', str(baseline[0]), timeout=60)
     adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
     time.sleep(1)
-    adb('shell', 'input', 'swipe', '180', '740', '180', '240', '400')
+    adb('shell', 'input', 'swipe', '150', '570', '150', '160', '400')
     time.sleep(1)
     screenshot('before-installed-launcher')
     adb('shell', 'am', 'start', '-n', package + '/.MainActivity',
@@ -179,19 +232,51 @@ def branding_prelude(recorder):
     adb('uninstall', package)
     adb('install', '-r', 'build/app/outputs/flutter-apk/app-branding-debug.apk', timeout=60)
     adb('shell', 'am', 'force-stop', package)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(1)
-    adb('shell', 'input', 'swipe', '180', '740', '180', '240', '400')
-    time.sleep(1)
-    nodes = ui_nodes()
-    screenshot('native-installed-launcher')
-    if not any('Ludo Lovers' in n.get('text', '') for n in nodes):
+    # Launcher3 indexes newly installed packages asynchronously. Reopen the
+    # drawer from Home and inspect its accessibility tree after each gesture.
+    sizes = re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))
+    width, height = map(int, sizes[-1])
+    # Confirm the installed package exposes a launcher activity before UI polling.
+    resolved = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief',
+                   '-a', 'android.intent.action.MAIN',
+                   '-c', 'android.intent.category.LAUNCHER', package)
+    (VIDEO / 'launcher-resolved-activity.txt').write_text(resolved)
+    if package + '/' not in resolved:
+        raise RuntimeError('Installed package has no resolvable launcher activity')
+    deadline = time.monotonic() + 60
+    nodes = []
+    while time.monotonic() < deadline:
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+        time.sleep(1)
+        adb('shell', 'input', 'swipe', str(width // 2), str(height * 9 // 10),
+            str(width // 2), str(height // 4), '450')
+        time.sleep(1)
+        # Smaller viewports may put the app below the first visible drawer row.
+        for page in range(5):
+            try:
+                nodes = ui_nodes()
+            except (subprocess.SubprocessError, ET.ParseError):
+                time.sleep(1)
+                continue
+            if any('Ludo Lovers' in (n.get('text', '') + n.get('content-desc', ''))
+                   for n in nodes):
+                break
+            adb('shell', 'input', 'swipe', str(width // 2), str(height * 4 // 5),
+                str(width // 2), str(height // 3), '400')
+            time.sleep(.5)
+            if time.monotonic() >= deadline:
+                break
+        if any('Ludo Lovers' in (n.get('text', '') + n.get('content-desc', ''))
+               for n in nodes):
+            break
+    else:
+        screenshot('native-launcher-failure')
+        (VIDEO / 'launcher-failure-nodes.json').write_text(
+            json.dumps([n.attrib for n in nodes], indent=2))
         raise RuntimeError('Installed launcher label Ludo Lovers was not visible in app drawer')
+    screenshot('native-installed-launcher')
     (VIDEO / 'launcher-ui.xml').write_text(adb('shell', 'cat', '/sdcard/ludo-window.xml'))
     (VIDEO / 'launcher-nodes.json').write_text(json.dumps([n.attrib for n in nodes], indent=2))
-    recorder.start()
-    screenshot('native-installed-launcher')
-    time.sleep(2)
     # Same Activity/renderer flags used by Flutter CLI; normal production entry.
     args = ['shell', 'am', 'start', '-n', package + '/.MainActivity']
     if os.environ.get('LUDO_SOFTWARE_RENDERING') == 'true':
@@ -233,7 +318,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     VIDEO.mkdir(parents=True, exist_ok=True)
     (VIDEO / 'device-properties.txt').write_text(adb('shell', 'getprop'))
-    (VIDEO / 'display.txt').write_text(adb('shell', 'wm size; wm density'))
+    (VIDEO / 'display.txt').write_text(wait_for_display())
     recorder = Recorder()
     events = []
     chunks = StateChunks()
@@ -269,7 +354,7 @@ def main():
     watchdog.start()
     try:
         if os.environ.get('LUDO_BRANDING_RECORDING') == 'true':
-            branding_prelude(recorder)
+            branding_prelude()
         proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, bufsize=1, start_new_session=True)
         with (VIDEO / 'integration.log').open('w') as transcript:

@@ -39,6 +39,37 @@ void main() {
     expect(animations.diceRollId, 0);
   });
 
+  test('multiple captures share impact and end at the last yard arrival', () {
+    final timeline = MatchAnimationLifecycle(
+      vsync: const TestVSync(),
+      onMovementTick: () {},
+      onMovementStatus: (_) {},
+    );
+    addTearDown(timeline.dispose);
+    timeline.configurePawnMovement(
+      color: PlayerColor.orange,
+      pawnIndex: 0,
+      startProgress: 4,
+      endProgress: 5,
+      stepCount: 1,
+      retreats: const {(PlayerColor.green, 1): 44, (PlayerColor.blue, 2): 18},
+      reduceMotion: false,
+    );
+    expect(timeline.approachMs, 95);
+    expect(timeline.movement.duration!.inMilliseconds, 95 + 70 + 45 * 48);
+    final duration = timeline.movement.duration!.inMilliseconds;
+    timeline.movement.value = 164 / duration;
+    expect(timeline.retreatFraction(44), 0);
+    timeline.movement.value = (165 + 48) / duration;
+    expect(timeline.retreatFraction(44), closeTo(1 / 45, .00001));
+    timeline.movement.value = 0.5;
+    expect(timeline.retreatFraction(18), 1);
+    expect(timeline.approach, 1);
+    expect(timeline.captures.length, 2);
+    timeline.resetForNewMatch();
+    expect(timeline.captures, isEmpty);
+  });
+
   test('movement completion clears the transient pawn and feedback', () {
     final animations = MatchAnimationLifecycle(
       vsync: const TestVSync(),
@@ -59,7 +90,7 @@ void main() {
 
     expect(animations.pawn.isMoving, isTrue);
     expect(animations.pawn.matches(PlayerColor.orange, 2), isTrue);
-    expect(animations.movement.duration, const Duration(milliseconds: 180));
+    expect(animations.movement.duration, const Duration(milliseconds: 95));
     expect(animations.completePawnMovement(), 'PAWN HOME!');
     expect(animations.pawn.isMoving, isFalse);
     expect(animations.completePawnMovement(), isNull);
