@@ -1,3 +1,28 @@
+# Current integration checkpoint — 2026-12-09
+
+This dated checkpoint supersedes the queue statements in the preserved historical audits below. Reviewed main: `d827493dd7c350e8f3cd8fee0adf73e9bed81d85`. #114, #121 and #125 are merged into main; #117 is incorporated into #116 and #124 into #123, not yet main. #54–#73 and the later accepted post-95 baseline must not be reapplied from stale branches.
+
+## Current acceptance and order
+
+- #116 head `1f6bf5d771a414577b763aa6870b42e5fcf244fb`: foundation48350128309 and normal-APK recovery48350128185 PASS; inspected 2/3-player restore reports prove changed PIDs and only the authorized no-move pass. Its iOS job was cancelled without a runner, not passed. Only that cancelled job was resubmitted after macOS capacity was observed on127; new result pending. No timeout or test was weakened.
+- Then review/integrate #118 → #119 → #120 → #122 → #123 → #126 → #127. Each needs its actual resulting revision checked; preserve current@1 for new matches and explicit alternate saved profiles.127 currently conflicts in direct-to-main preflight and requires reconciliation, not a blind merge.
+- #126 head5a01723:602 local tests and hosted foundation/recovery/simulation PASS; installed iOS missing. #127 headfd0c937:611 local tests, strict format/fatal analysis and40 host checks PASS; fresh native/platform/foundation checks pending.
+- #125 security roundtrip and post-merge run48350845375 PASS. Earlier report-download failures remain recorded as failed. Pub-advisory coverage is not complete native/backend security certification.
+
+## Older and independent work
+
+Merge-tree preflight against the reviewed main found #42/#80/#81 clean and producing exactly the same complete Git tree as main. Their intended changes are already preserved; ancestry-only integration may be considered only with fresh head/base verification and unchanged resulting tree. This is not a new feature or fresh runtime acceptance.
+
+#79 is historical footage documentation requiring review against current source. Conflicting older #12/#23/#29/#39/#40/#78/#82/#84/#85/#88 and #115 must not overwrite the accepted board, pawns, direct selection or lifecycle work. #115's centralized finish/physical-track mapping is already on main; its remaining event-path change needs selective review. #104 additionally requires a deliberate pinned-SDK/dependency compatibility upgrade.
+
+#90/#94 are draft online foundations, not shipped multiplayer.90 draws server entropy while decoding, before session duplicate/stale rejection; integrate only with a reviewed authority/receipt design.94 introduces fee/pot/wallet tables and has bounded-byte but unbounded body-read handling, with no hosted Auth/RLS/race/load acceptance. Do not merge/deploy these as production online services or silently approve an economy.
+
+This PR changes documentation only. The complete application/workflow tree is copied from reviewed current main; historical evidence below is retained with its original dates. Validation: diff/tree inspection and whitespace checks. No physical/GPU/store/owner gate or commercial-readiness score is cleared by this audit.
+
+---
+
+## Preserved historical audit
+
 # Integration refresh — 2026-11-27
 
 **Merge decision: HOLD at #74. No merges performed.** This section supersedes the

@@ -28,10 +28,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: subosito/flutter-action@v2
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: '3.35.7'
@@ -44,8 +45,13 @@ jobs:
       # Never mutate source in verification. Every PR and push must contain
       # already-formatted Dart code before analyzer, tests, or builds run.
       - name: Check Dart formatting (strict, non-mutating)
+        id: dart_format
         working-directory: apps/mobile
-        run: dart format --output=none --set-exit-if-changed lib test tool integration_test
+        run: dart format --output=none --set-exit-if-changed lib test tool integration_test test_driver
+      - name: Show required formatting changes
+        if: failure() && steps.dart_format.outcome == 'failure'
+        working-directory: apps/mobile
+        run: dart format lib test tool integration_test test_driver && git diff --
       - name: Static analysis
         working-directory: apps/mobile
         run: flutter analyze --fatal-infos
@@ -54,10 +60,10 @@ jobs:
         run: flutter test --reporter expanded
       - name: Verify all responsive PNG artifacts
         working-directory: apps/mobile
-        run: python3 tool/verify_responsive_screenshots.py
+        run: python3 tool/verify_responsive_screenshots.py --premium-flows
       - name: Upload responsive screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-linux-responsive-screenshots
           path: apps/mobile/test-artifacts/acceptance/*.png
@@ -72,7 +78,7 @@ jobs:
           dart run tool/engine_benchmark.dart --warmup=200 --samples=20 --iterations-per-sample=100 > test-artifacts/engine-benchmark.json
       - name: Upload engine benchmark baseline
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-engine-benchmark
           path: apps/mobile/test-artifacts/engine-benchmark.json
@@ -86,27 +92,27 @@ jobs:
           test -s test-artifacts/board-preview-calibration-393x873.png
       - name: Upload full-screen match screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-match-screen-393x873
           path: apps/mobile/test-artifacts/match-screen-393x873.png
           if-no-files-found: warn
       - name: Upload canonical board-canvas screenshot
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-match-canvas-393x699
           path: apps/mobile/test-artifacts/match-canvas-393x699.png
           if-no-files-found: warn
       - name: Upload board calibration preview
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-board-calibration-preview
           path: apps/mobile/test-artifacts/board-preview-calibration-393x873.png
           if-no-files-found: warn
       - name: Upload canonical board artwork for pixel calibration
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-canonical-board-artwork
           path: apps/mobile/assets/images/board/ludo_board_glass.webp
@@ -117,8 +123,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: '3.35.7'
@@ -132,10 +140,13 @@ jobs:
           if [ ! -f android/app/build.gradle.kts ] && [ ! -f android/app/build.gradle ]; then
             flutter create --platforms=android --project-name=ludo_lovers --org=com.ludolovers .
           fi
+      - name: Restore approved native branding after scaffolding
+        working-directory: apps/mobile
+        run: python3 tool/generate_branding.py --apply
       # Flutter generates the Android Gradle project above, so restore its
       # Gradle cache only after the wrapper files exist in the workspace.
       - name: Cache Android Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -146,7 +157,7 @@ jobs:
 
       - name: Build split profile APKs for physical-device profiling
         working-directory: apps/mobile
-        run: flutter build apk --profile --split-per-abi
+        run: flutter build apk --profile --split-per-abi --dart-define=LUDO_ENABLE_UNRELEASED_MODES=true
       - name: Report profile APK sizes
         working-directory: apps/mobile
         run: ls -lh build/app/outputs/flutter-apk/*-profile.apk
@@ -159,14 +170,29 @@ jobs:
         working-directory: apps/mobile
         run: ls -lh build/app/outputs/flutter-apk/*-release.apk
 
-      - name: Upload split profile APKs
-        uses: actions/upload-artifact@v4
+      # The generated runner uses a debug signing certificate. This verifies
+      # bundle compilation only; it is deliberately not a store-ready artifact.
+      - name: Build validation-only release app bundle
+        working-directory: apps/mobile
+        run: flutter build appbundle --release
+      - name: Verify validation bundle exists
+        working-directory: apps/mobile
+        run: test -s build/app/outputs/bundle/release/app-release.aab
+      - name: Upload validation-only app bundle (not production signed)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ludo-lovers-profile-apks
+          name: ludo-validation-only-app-bundle-not-production-signed
+          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Upload internal-mode profile APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ludo-internal-modes-profile-apks
           path: apps/mobile/build/app/outputs/flutter-apk/*-profile.apk
 
       - name: Upload split release APKs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ludo-lovers-release-apks
           path: apps/mobile/build/app/outputs/flutter-apk/*-release.apk

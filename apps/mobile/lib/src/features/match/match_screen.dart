@@ -1,3 +1,4 @@
+import '../../theme/app_typography.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -5,43 +6,49 @@ import 'package:flutter/material.dart';
 
 import '../../game/application/match_session.dart';
 import '../../game/domain/ai/seeded_ludo_ai.dart';
-import '../../game/domain/board_geometry.dart';
 import '../../game/domain/ludo_game.dart';
 import '../../game/domain/match_player_profile.dart';
 import '../../game/domain/player_color.dart';
+import '../../game/domain/board_geometry.dart';
+import '../../game/domain/team_up_policy.dart';
+import '../../game/domain/mode_registry.dart';
+import '../../game/domain/feedback_preferences.dart';
+import '../../game/infrastructure/persistence/feedback_preferences_store.dart';
 import '../../game/domain/persistence/saved_match.dart';
-import '../../game/presentation/destination_preview_painter.dart';
-import '../../game/presentation/glassy_pawn.dart';
-import '../../game/presentation/player_color_theme.dart';
 import '../../game/presentation/shake_feedback_wrapper.dart';
 
-import 'game/systems/pawn_animator.dart';
-import 'game/systems/pawn_layout_solver.dart';
-import 'dice_control_dock.dart';
 import 'local_match_chat_sheet.dart';
-import 'match_board_artwork.dart';
+import '../../../features/game/presentation/widgets/cached_ludo_board.dart';
 import 'match_board_focus_frame.dart';
 import 'match_safe_star_layer.dart';
-import 'match_brand_mark.dart';
-import 'match_board_viewport.dart';
 import 'match_command_controller.dart';
 import 'match_move_presentation_plan.dart';
-import 'match_ai_turn_policy.dart';
-import 'match_ai_scheduler.dart';
 import 'match_animation_lifecycle.dart';
-import 'match_turn_resolution_controller.dart';
 import 'match_persistence_controller.dart';
 import 'match_fx_listener.dart';
 import 'match_dialogs.dart';
-import 'match_hud_overlay.dart';
-import 'match_profiles_layer.dart';
+import 'match_feedback.dart';
+import 'match_feedback_settings.dart';
 import 'match_reaction_controls.dart';
 import 'match_landing_celebration.dart';
+import 'match_pawn_layer.dart';
+import 'match_destination_preview.dart';
+import 'match_turn_coordinator.dart';
+import 'match_result_presentation.dart';
+import 'team_progress_panel.dart';
+import 'game_board_scaffold.dart';
+import 'royal_backdrop.dart';
+import 'social_overlay_coordinator.dart';
+import 'match_utility_bar.dart';
+import '../../game/presentation/luxury_dice.dart';
+import 'match_ai_scheduler.dart';
+import 'match_turn_resolution_controller.dart';
 
 class MatchScreen extends StatefulWidget {
   const MatchScreen({
     super.key,
     this.rollDice,
+    this.saveMatch,
     this.initialGame,
     this.aiPlayers = const {},
     this.aiSeed = 1,
@@ -52,6 +59,9 @@ class MatchScreen extends StatefulWidget {
 
   @visibleForTesting
   final int Function()? rollDice;
+
+  @visibleForTesting
+  final Future<void> Function(SavedMatch)? saveMatch;
 
   @visibleForTesting
   final LudoGame? initialGame;
@@ -72,8 +82,14 @@ class MatchScreen extends StatefulWidget {
 
 class _MatchScreenState extends State<MatchScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  late final Set<PlayerColor> _aiPlayers = Set.unmodifiable(widget.aiPlayers);
+  PlayerColor get _presentedPlayer =>
+      _matchController.turns.snapshot.presentedPlayer;
   late final MatchCommandController _matchController = MatchCommandController(
-    _newMatchSession(widget.initialGame ?? LudoGame.initial()),
+    _newMatchSession(
+      widget.initialGame ??
+          LudoGame.initial(ruleProfile: LudoRuleProfile.currentV1),
+    ),
   );
 
   MatchSession _newMatchSession(LudoGame game) {
@@ -82,29 +98,108 @@ class _MatchScreenState extends State<MatchScreen>
     return MatchSession.local(matchId: matchId, game: game);
   }
 
-  MatchSession get _session => _matchController.session;
+  late final List<MatchPlayerProfile> _profiles = MatchPlayerProfile.roster(
+    widget.profiles ?? MatchPlayerProfile.local(aiPlayers: _aiPlayers),
+    aiPlayers: _aiPlayers,
+  );
+
+  MatchPlayerProfile _profileFor(PlayerColor color) =>
+      _profiles.singleWhere((profile) => profile.color == color);
+
   LudoGame get _game => _matchController.game;
   late final math.Random _random = math.Random(widget.aiSeed);
-  final SeededLudoAi _ai = const SeededLudoAi();
-  final MatchAiTurnPolicy _aiTurnPolicy = const MatchAiTurnPolicy();
-  final MatchAiScheduler _aiScheduler = MatchAiScheduler();
+  late final MatchTurnCoordinator _turns = MatchTurnCoordinator(
+    controller: _matchController,
+    aiPlayers: _aiPlayers,
+    aiSeed: widget.aiSeed,
+    difficulty: widget.aiDifficulty,
+    isActive: () => mounted && _canAct,
+    movementBusy: () => _movementController.isAnimating,
+    diceBusy: () => _isDiceAnimating,
+    rollHuman: () => widget.rollDice?.call() ?? _random.nextInt(6) + 1,
+    execute: _applyCommand,
+    onRollAccepted: _presentAcceptedRoll,
+    onMoveAccepted: _presentAcceptedMove,
+    onDiceSettled: () => setState(_animations.completeDiceRoll),
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+    onPenalty: _showConsecutiveSixPenalty,
+  );
+  MatchAiScheduler get _aiScheduler => _turns.aiScheduler;
   bool _isAppResumed = true;
-  final MatchPersistenceController _persistence = MatchPersistenceController();
+  bool _exitDialogOpen = false;
+  bool _allowExit = false;
+  bool get _canAct => _isAppResumed && !_exitDialogOpen;
+  late final MatchPersistenceController _persistence =
+      MatchPersistenceController(save: widget.saveMatch);
   late final MatchAnimationLifecycle _animations = MatchAnimationLifecycle(
     vsync: this,
     onMovementTick: _handleMovementTick,
     onMovementStatus: _handleMovementStatus,
   );
+  late final Listenable _boardMotion =
+      Listenable.merge([_animations.movement, _animations.preview]);
   AnimationController get _movementController => _animations.movement;
   AnimationController get _previewController => _animations.preview;
   bool get _isDiceAnimating => _animations.isDiceAnimating;
   int get _diceRollId => _animations.diceRollId;
-  final MatchTurnResolutionController _turnResolution =
-      MatchTurnResolutionController();
+  MatchTurnResolutionController get _turnResolution => _turns.resolution;
   final Map<String, GlobalKey<ShakeFeedbackWrapperState>> _shakeKeys = {};
   int? _selectedPawnIndex;
-  String? _activeReaction;
-  Timer? _reactionDismissTimer;
+  final _social = SocialOverlayCoordinator();
+  FeedbackPreferences _feedbackPreferences = const FeedbackPreferences();
+  final _feedbackStore = const FeedbackPreferencesStore();
+  var _feedback = MatchFeedback();
+  Future<void> _feedbackWrites = Future<void>.value();
+  bool get _reduceMotion =>
+      _feedbackPreferences.reduceMotion ||
+      (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+
+  bool _feedbackChanged = false;
+
+  Future<void> _loadFeedbackPreferences() async {
+    try {
+      final value = await _feedbackStore.load();
+      if (mounted && !_feedbackChanged) {
+        setState(() => _feedbackPreferences = value);
+        if (value.sound) unawaited(_feedback.prepare());
+      }
+    } catch (error) {
+      debugPrint('Could not load game feedback settings: $error');
+    }
+  }
+
+  void _changeFeedbackPreferences(FeedbackPreferences value) {
+    _feedbackChanged = true;
+    setState(() => _feedbackPreferences = value);
+    if (value.sound) unawaited(_feedback.prepare());
+    if (_reduceMotion && _movementController.isAnimating) {
+      _movementController.value = 1;
+    }
+    _feedbackWrites = _feedbackWrites.then((_) async {
+      try {
+        await _feedbackStore.save(value);
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Game feedback settings could not be saved.'),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  void _playFeedback(MatchFeedbackCue cue, {int pitchBand = 0}) {
+    if (_isAppResumed) {
+      unawaited(
+        _feedback.play(cue, _feedbackPreferences, pitchBand: pitchBand),
+      );
+    }
+  }
+
   MatchMovePresentationPlan? _landingPlan;
   MatchMovePresentationPlan? _lastLandingPlan;
   int _landingSequence = 0;
@@ -112,7 +207,9 @@ class _MatchScreenState extends State<MatchScreen>
   @override
   void initState() {
     super.initState();
+    _social.addListener(_onSocialFeedback);
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadFeedbackPreferences());
     if (_game.diceValue != null) {
       // A saved roll is already accepted by the engine. Complete its
       // presentation callback for human and AI seats alike: a restored human
@@ -136,35 +233,98 @@ class _MatchScreenState extends State<MatchScreen>
     });
   }
 
+  void _onSocialFeedback() {
+    if (mounted) setState(() {});
+  }
+
+  double get _captureShake {
+    if (_reduceMotion || _animations.captures.isEmpty) return 0;
+    final t = (_animations.elapsedMs - _animations.approachMs) /
+        MatchAnimationLifecycle.impactMs;
+    return t <= 0 || t >= 1 ? 0 : math.sin(t * 4 * math.pi) * (1 - t) * 2;
+  }
+
+  int _retreatBeat = -1;
+  int _hopBeat = -1;
+
   void _handleMovementTick() {
+    if (_reduceMotion &&
+        _movementController.isAnimating &&
+        _movementController.value < 1) {
+      _movementController.value = 1;
+      return;
+    }
     if (mounted && _animations.pawn.pawnIndex != null) {
-      setState(() {});
+      final steps =
+          _animations.pawn.endProgress - _animations.pawn.startProgress;
+      if (steps > 0 && _animations.approach < 1) {
+        final beat = (_animations.approach * steps).floor().clamp(0, steps - 1);
+        if (beat != _hopBeat) {
+          _hopBeat = beat;
+          _playFeedback(MatchFeedbackCue.hop);
+        }
+      }
+      if (_animations.captures.isNotEmpty &&
+          !_reduceMotion &&
+          _animations.elapsedMs >= _animations.approachMs) {
+        final sinceImpact = _animations.elapsedMs - _animations.approachMs;
+        final beat = sinceImpact < MatchAnimationLifecycle.impactMs
+            ? 0
+            : 1 +
+                ((sinceImpact - MatchAnimationLifecycle.impactMs) ~/
+                    MatchAnimationLifecycle.retreatStepMs);
+        if (beat != _retreatBeat) {
+          if (_retreatBeat < 0) {
+            _playFeedback(MatchFeedbackCue.capture);
+            _lastLandingPlan = _landingPlan;
+            _landingSequence++;
+          } else if (_movementController.value < 1) {
+            final progress = (sinceImpact - MatchAnimationLifecycle.impactMs) /
+                (_movementController.duration!.inMilliseconds -
+                    _animations.approachMs -
+                    MatchAnimationLifecycle.impactMs);
+            _playFeedback(
+              MatchFeedbackCue.retreatStep,
+              pitchBand: (5 * progress).floor(),
+            );
+          }
+          _retreatBeat = beat;
+        }
+      }
     }
   }
 
   void _handleMovementStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && mounted) {
-      final feedback = _animations.completePawnMovement();
+      _animations.completePawnMovement();
+      _matchController.turns.completeMovement();
       final completedPlan = _landingPlan;
+      if (completedPlan != null) {
+        _playFeedback(
+          completedPlan.gameCompleted
+              ? MatchFeedbackCue.finish
+              : completedPlan.hasCapture
+                  ? MatchFeedbackCue.yard
+                  : completedPlan.endProgress <=
+                              BoardGeometry.playerTrackLength &&
+                          BoardGeometry.safeTrackCells.contains(
+                            BoardGeometry.physicalTrackCell(
+                              completedPlan.player,
+                              completedPlan.endProgress,
+                            ),
+                          )
+                      ? MatchFeedbackCue.safeArrival
+                      : MatchFeedbackCue.land,
+        );
+      }
       setState(() {
         _landingPlan = null;
-        if (completedPlan != null) {
+        if (completedPlan != null && _retreatBeat < 0) {
           _lastLandingPlan = completedPlan;
           _landingSequence++;
         }
       });
       _scheduleAiTurn();
-      if (feedback != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            key: const Key('move_feedback'),
-            content: Text(feedback),
-            duration: const Duration(milliseconds: 1600),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: const Color(0xFF211A0D),
-          ),
-        );
-      }
     }
   }
 
@@ -173,14 +333,17 @@ class _MatchScreenState extends State<MatchScreen>
     _isAppResumed = state == AppLifecycleState.resumed;
     if (!_isAppResumed) {
       // Never execute an automatic pawn move or pass while backgrounded.
-      final hadPendingTurn = _turnResolution.isPending;
       _turnResolution.cancel();
-      if (hadPendingTurn) {
-        setState(() {});
-      }
+      if (mounted) setState(() {});
       unawaited(_persistMatch());
       return;
     }
+    if (mounted) setState(() {});
+    _resumeAcceptedTurn();
+  }
+
+  void _resumeAcceptedTurn() {
+    if (!_canAct) return;
     // A paused dice widget may never send its animation-complete callback.
     // Resume the already accepted result without generating another roll.
     if (_game.diceValue != null && !_movementController.isAnimating) {
@@ -202,108 +365,49 @@ class _MatchScreenState extends State<MatchScreen>
         '${result.rejectionReason?.name} (${result.message})',
       );
     }
+    if (result.accepted) {
+      unawaited(_persistMatch());
+    }
     return result;
   }
-
-  bool _executeCommand(MatchCommand command) => _applyCommand(command).accepted;
 
   Future<void> _persistMatch() {
     // Serialize writes so a slower earlier preference write can never
     // overwrite a newer accepted game state.
     final snapshot = SavedMatch(
       game: _game,
-      aiPlayers: widget.aiPlayers,
+      aiPlayers: _aiPlayers,
       aiSeed: widget.aiSeed,
       aiDifficulty: widget.aiDifficulty,
+      profiles: _profiles,
     );
     return _persistence.persist(snapshot);
   }
 
   @override
   void dispose() {
-    _reactionDismissTimer?.cancel();
+    unawaited(_feedback.dispose());
+    _social.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    _aiScheduler.cancel();
-    _turnResolution.cancel();
+    _turns.dispose();
     unawaited(_persistMatch());
     _animations.dispose();
+    _matchController.dispose();
     super.dispose();
   }
 
-  void _scheduleAiTurn() {
-    if (!_aiTurnPolicy.canSchedule(
-      session: _session,
-      aiPlayers: widget.aiPlayers,
-      isAppResumed: _isAppResumed,
-      isScheduled: _aiScheduler.isScheduled,
-      isMovementAnimating: _movementController.isAnimating,
-      isDiceAnimating: _isDiceAnimating,
-    )) {
-      return;
-    }
-    _aiScheduler.schedule(() {
-      if (!mounted ||
-          !_isAppResumed ||
-          !widget.aiPlayers.contains(_game.activePlayer) ||
-          _game.winner != null ||
-          _game.diceValue != null ||
-          _movementController.isAnimating ||
-          _isDiceAnimating) {
-        return;
-      }
-      final command = _aiTurnPolicy.createRoll(
-        session: _session,
-        aiSeed: widget.aiSeed,
-      );
-      if (!_executeCommand(command)) return;
-      final rolled = _game;
-      setState(() {
-        _animations.presentAcceptedRoll(
-          hasDiceResult: rolled.diceValue != null,
-        );
-      });
-      unawaited(_persistMatch());
-      // A third-six penalty is an accepted turn transition, not a dice
-      // result to animate. Continue immediately if the next seat is AI.
-      if (rolled.diceValue == null) {
-        _showConsecutiveSixPenalty();
-        _scheduleAiTurn();
-      }
-    });
-  }
+  void _scheduleAiTurn() => _turns.scheduleAi();
 
-  bool _roll({required bool isAi}) {
-    // The game engine remains authoritative; UI animation only presents
-    // the accepted result and cannot alter rules or generate another value.
-    if (_game.diceValue != null ||
-        _game.winner != null ||
-        _movementController.isAnimating ||
-        _isDiceAnimating) {
-      return false;
-    }
-    final value = isAi
-        ? math.Random(widget.aiSeed ^ _game.stateVersion).nextInt(6) + 1
-        : widget.rollDice?.call() ?? _random.nextInt(6) + 1;
-    final command = _matchController.buildRoll(
-      value: value,
-      isAi: isAi,
-      aiSeed: widget.aiSeed,
+  bool _roll() => _turns.roll();
+
+  void _presentAcceptedRoll(LudoGame rolled) {
+    _playFeedback(MatchFeedbackCue.roll);
+    setState(
+      () => _animations.presentAcceptedRoll(
+        hasDiceResult: true,
+        value: rolled.events.whereType<DiceRolled>().single.value,
+      ),
     );
-    if (!_executeCommand(command)) return false;
-    final rolled = _game;
-    final wasPenalized =
-        rolled.events.whereType<ConsecutiveSixPenalty>().isNotEmpty;
-    setState(() {
-      _animations.presentAcceptedRoll(
-        hasDiceResult: rolled.diceValue != null,
-      );
-    });
-    unawaited(_persistMatch());
-    if (wasPenalized) {
-      _showConsecutiveSixPenalty();
-      _scheduleAiTurn();
-    }
-    return true;
   }
 
   void _showConsecutiveSixPenalty() {
@@ -311,7 +415,7 @@ class _MatchScreenState extends State<MatchScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         key: Key('consecutive_six_penalty'),
-        content: Text('THREE SIXES — TURN PASSED'),
+        content: Text('Three 6s! Turn passed'),
         duration: Duration(milliseconds: 1600),
         behavior: SnackBarBehavior.floating,
         backgroundColor: Color(0xFF211A0D),
@@ -319,66 +423,7 @@ class _MatchScreenState extends State<MatchScreen>
     );
   }
 
-  void _handleDiceAnimationComplete() {
-    if (!mounted || !_isAppResumed || !_isDiceAnimating) return;
-    final legal = _game.legalPawnIndices();
-    setState(_animations.completeDiceRoll);
-
-    if (_game.diceValue == null) {
-      // Defensive recovery: a penalty or restored transition may already
-      // have advanced the turn without leaving a pending dice result.
-      _scheduleAiTurn();
-      return;
-    }
-    if (legal.isEmpty) {
-      _turnResolution.schedulePass(
-        matchId: _session.matchId,
-        stateVersion: _game.stateVersion,
-        currentMatchId: () => _session.matchId,
-        currentStateVersion: () => _game.stateVersion,
-        canExecute: () => mounted && _isAppResumed && _game.diceValue != null,
-        onReady: () {
-          final command = _matchController.buildPass();
-          final accepted = _executeCommand(command);
-          setState(() {});
-          if (!accepted) return;
-          unawaited(_persistMatch());
-          _scheduleAiTurn();
-        },
-      );
-      setState(() {});
-      return;
-    }
-
-    final isAiTurn = widget.aiPlayers.contains(_game.activePlayer);
-    final selected = isAiTurn
-        ? _ai.choosePawn(
-            _game,
-            seed: widget.aiSeed ^ _game.stateVersion,
-            difficulty: widget.aiDifficulty,
-          )
-        : legal.length == 1
-            ? legal.single
-            : null;
-    if (selected != null) {
-      _turnResolution.schedulePawn(
-        matchId: _session.matchId,
-        stateVersion: _game.stateVersion,
-        currentMatchId: () => _session.matchId,
-        currentStateVersion: () => _game.stateVersion,
-        canExecute: () =>
-            mounted &&
-            _isAppResumed &&
-            _game.diceValue != null &&
-            !_movementController.isAnimating,
-        onReady: () {
-          setState(() {});
-          _move(selected);
-        },
-      );
-      setState(() {});
-    }
-  }
+  void _handleDiceAnimationComplete() => _turns.completeDice();
 
   void _showInvalidMoveFeedback(int pawnIndex) {
     final evaluation = _game.evaluatePawnMove(pawnIndex);
@@ -386,6 +431,7 @@ class _MatchScreenState extends State<MatchScreen>
     _shakeKeys['${_game.activePlayer.name}-$pawnIndex']
         ?.currentState
         ?.triggerShake();
+    _playFeedback(MatchFeedbackCue.invalid);
     final message = MatchFxListener.invalidMoveMessage(evaluation.reason);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -398,221 +444,333 @@ class _MatchScreenState extends State<MatchScreen>
     );
   }
 
-  void _move(int pawnIndex) {
-    if (_isDiceAnimating ||
-        _turnResolution.isPending ||
-        !_game.legalPawnIndices().contains(pawnIndex)) {
-      return;
-    }
-    final movingColor = _game.activePlayer;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final result = _applyCommand(_matchController.buildMove(pawnIndex));
-    if (!result.accepted) return;
+  void _move(int pawnIndex) => _turns.move(pawnIndex);
 
+  void _presentAcceptedMove(
+    LudoGame before,
+    int pawnIndex,
+    List<LudoGameEvent> events,
+  ) {
+    final reduceMotion = _reduceMotion;
     // Authoritative movement and feedback are projected from accepted events.
     // The UI must not recalculate capture or bonus rules from pawn snapshots.
     final plan = MatchMovePresentationPlan.fromEvents(
-      events: result.events,
-      player: movingColor,
+      events: events,
+      isTeamUp: _game.configuration.isTeamUp,
+      player: before.activePlayer,
       pawnIndex: pawnIndex,
     );
     setState(() {
       _selectedPawnIndex = null;
       _landingPlan = plan;
+      _retreatBeat = -1;
       _animations.configurePawnMovement(
         color: plan.player,
         pawnIndex: plan.pawnIndex,
         startProgress: plan.startProgress,
         endProgress: plan.endProgress,
         stepCount: plan.stepCount,
+        retreats: {
+          for (final event in events)
+            if (event is PawnCaptured)
+              (event.victim, event.pawnIndex): before.players
+                  .firstWhere((p) => p.color == event.victim)
+                  .pawnProgress[event.pawnIndex],
+          for (final event in events.whereType<TeamPawnCaptured>())
+            (event.victim, event.pawnIndex): before.players
+                .firstWhere((p) => p.color == event.victim)
+                .pawnProgress[event.pawnIndex],
+        },
         reduceMotion: reduceMotion,
         feedback: plan.feedback,
       );
     });
-    unawaited(_persistMatch());
+    _hopBeat = -1;
     _animations.startPawnMovement();
   }
 
-  NormalizedBoardPoint _pawnPosition(
-    PlayerColor color,
-    int pawnIndex,
-  ) {
-    final player = _game.players.firstWhere((item) => item.color == color);
-    return PawnAnimator.position(
-      color: color,
-      pawnIndex: pawnIndex,
-      progress: player.pawnProgress[pawnIndex],
-      isMoving: _animations.pawn.color == color &&
-          _animations.pawn.pawnIndex == pawnIndex,
-      startProgress: _animations.pawn.startProgress,
-      endProgress: _animations.pawn.endProgress,
-      animationValue: _movementController.value,
-    );
+  String get _statusText {
+    if (_game.winner != null && !_movementController.isAnimating) {
+      final winner = _profileFor(_game.winner!);
+      final label = winner.displayName == winner.color.name.toUpperCase()
+          ? winner.displayName
+          : '${winner.displayName} (${winner.color.name.toUpperCase()})';
+      if (_game.winningTeam != null) {
+        return 'TEAM ${_game.winningTeam!.name.toUpperCase()} WINS · ${winner.displayName}';
+      }
+      return '$label WINS';
+    }
+    if (_game.configuration.isTeamUp) {
+      final name = _profileFor(_presentedPlayer).displayName;
+      return '$name · TEAM ${TeamUpPolicy.teamFor(_game.activePlayer).name.toUpperCase()}';
+    }
+    return _aiPlayers.contains(_presentedPlayer)
+        ? '${_presentedPlayer.name.toUpperCase()} · AI TURN'
+        : '${_presentedPlayer.name.toUpperCase()} · YOUR TURN';
   }
 
-  String get _statusText {
-    if (_game.winner != null) {
-      return '${_game.winner!.name.toUpperCase()} WINS';
+  String get _actionInstruction {
+    if (_movementController.isAnimating) return 'Pawn moving';
+    if (_game.winner != null) return 'Match finished';
+    if (_isDiceAnimating) return 'Rolling dice';
+    if (_turnResolution.isPending) {
+      return _game.legalPawnIndices().isEmpty ? 'No moves' : 'Pawn moving';
     }
-    return widget.aiPlayers.contains(_game.activePlayer)
-        ? '${_game.activePlayer.name.toUpperCase()} · AI TURN'
-        : '${_game.activePlayer.name.toUpperCase()} · YOUR TURN';
+    if (_aiPlayers.contains(_game.activePlayer)) return 'AI thinking';
+    return _game.diceValue == null ? 'Roll dice' : 'Choose a pawn';
   }
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      key: const Key('match_screen_capture'),
-      child: Scaffold(
-        backgroundColor: const Color(0xFF080808),
-        body: SafeArea(
-          child: MatchBoardViewport(
-            builder: (context, scale) => Stack(
-              children: [
-                const Positioned.fill(
-                  child: MatchBoardArtwork(),
-                ),
-                const MatchBoardFocusFrame(),
-                const MatchSafeStarLayer(),
-                const MatchBrandMark(),
-                if (widget.showDynamicProfiles)
-                  Positioned.fill(
-                    child: MatchProfilesLayer(
-                      profiles: widget.profiles ??
-                          MatchPlayerProfile.local(
-                            aiPlayers: widget.aiPlayers,
-                          ),
-                      activeColor: _game.activePlayer,
-                    ),
-                  ),
-                ..._buildPawnsWithClusters(scale),
-                if (_landingSequence > 0 && _lastLandingPlan != null)
-                  MatchLandingCelebration(
-                    key: ValueKey(_landingSequence),
-                    plan: _lastLandingPlan!,
-                  ),
-                if (_selectedPawnIndex != null) _buildDestinationPreview(),
-                DiceControlDock(
-                  targetValue: _game.diceValue,
-                  rollId: _diceRollId,
-                  canRoll: !widget.aiPlayers.contains(_game.activePlayer) &&
-                      _game.diceValue == null &&
-                      !_isDiceAnimating &&
-                      !_movementController.isAnimating &&
-                      _game.winner == null,
-                  isWaitingForRoll: _game.diceValue == null &&
-                      _game.winner == null &&
-                      !_movementController.isAnimating,
-                  onRollRequested: () {
-                    if (widget.aiPlayers.contains(_game.activePlayer)) {
-                      return;
-                    }
-                    _roll(isAi: false);
-                  },
-                  onAnimationComplete: _handleDiceAnimationComplete,
-                ),
-                MatchHudOverlay(
-                  statusText: _statusText,
-                  activePlayer: _game.activePlayer,
-                ),
-                MatchReactionToast(reaction: _activeReaction),
-                Positioned(
-                  left: 12,
-                  top: 12,
-                  child: IconButton(
-                    key: const Key('exit_match'),
-                    tooltip: 'Exit match',
-                    constraints: const BoxConstraints.tightFor(
-                      width: 72,
-                      height: 72,
-                    ),
-                    padding: EdgeInsets.zero,
-                    iconSize: 36,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
-                      Icons.arrow_back,
-                      color: Color(0xFFFFC857),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 8,
-                  top: 920,
-                  width: 96,
-                  height: 96,
-                  child: Semantics(
-                    button: true,
-                    label: 'Chat',
-                    hint: 'Open local chat and emoji reactions.',
-                    child: GestureDetector(
-                      key: const Key('chat_button'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _showLocalChat,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(0xE6211A0D),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.chat_bubble_outline,
-                            size: 32,
-                            color: Color(0xFFFFD36B),
+    return PopScope<void>(
+      canPop: _allowExit,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_requestExit());
+      },
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: _reduceMotion),
+        child: RepaintBoundary(
+          key: const Key('match_screen_capture'),
+          child: Scaffold(
+            backgroundColor: const Color(0xFF080808),
+            body: RoyalBackdrop(
+              child: SafeArea(
+                child: GameBoardScaffold(
+                  game: _game,
+                  profiles: _profiles,
+                  showProfiles: widget.showDynamicProfiles,
+                  onExit: _requestExit,
+                  teamProgress: _game.configuration.isTeamUp
+                      ? TeamProgressPanel(game: _game, profiles: _profiles)
+                      : null,
+                  teamProgressHeight: () {
+                    final scaled = MediaQuery.textScalerOf(context).scale(14);
+                    final badge = (scaled * 1.2 * (scaled > 18 ? 1 : 2) + 8)
+                        .clamp(40.0, double.infinity);
+                    return badge +
+                        (_game.scheduledPlayer == _game.activePlayer
+                            ? 0
+                            : MediaQuery.textScalerOf(context).scale(11) * 1.5 +
+                                2);
+                  }(),
+                  reaction: const SizedBox.shrink(),
+                  onPlayerChat: _showPlayerChat,
+                  onPlayerEmoji: _showPlayerReactions,
+                  social: _social,
+                  presentedPlayer: _presentedPlayer,
+                  noMovesPlayer: _turnResolution.isPending &&
+                          _game.legalPawnIndices().isEmpty
+                      ? _game.activePlayer
+                      : null,
+                  thinkingPlayer: _actionInstruction == 'AI thinking'
+                      ? _game.activePlayer
+                      : null,
+                  dice: SizedBox(
+                    key: const Key('roll_dice'),
+                    width: 88,
+                    height: 96,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AnimatedAlign(
+                          duration: _reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: switch (
+                              _landingPlan?.player ?? _game.activePlayer) {
+                            PlayerColor.orange => Alignment.topLeft,
+                            PlayerColor.green => Alignment.topRight,
+                            PlayerColor.magenta => Alignment.bottomRight,
+                            PlayerColor.blue => Alignment.bottomLeft,
+                          },
+                          child: ExcludeSemantics(
+                            child: Icon(
+                              switch (
+                                  _landingPlan?.player ?? _game.activePlayer) {
+                                PlayerColor.orange => Icons.north_west,
+                                PlayerColor.green => Icons.north_east,
+                                PlayerColor.magenta => Icons.south_east,
+                                PlayerColor.blue => Icons.south_west,
+                              },
+                              size: 16,
+                              color: const Color(0xFFFFD36B),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
-                MatchReactionButton(onPressed: _showQuickReactions),
-                Positioned(
-                  right: 8,
-                  top: 920,
-                  width: 96,
-                  height: 96,
-                  child: Semantics(
-                    button: true,
-                    label: 'More options',
-                    child: GestureDetector(
-                      key: const Key('more_button'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _showMoreMenu,
-                      child: const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(0xE6211A0D),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.more_horiz,
-                            size: 32,
-                            color: Color(0xFFFFD36B),
+                        TweenAnimationBuilder<double>(
+                          key: ValueKey(_actionInstruction == 'No legal move'),
+                          tween: Tween(begin: 0, end: 1),
+                          duration: const Duration(milliseconds: 550),
+                          builder: (context, t, child) => Transform.translate(
+                            offset: Offset(
+                              !_reduceMotion &&
+                                      _actionInstruction == 'No legal move'
+                                  ? 3 * math.sin(t * math.pi * 6) * (1 - t)
+                                  : 0,
+                              0,
+                            ),
+                            child: child,
+                          ),
+                          child: LuxuryDiceButton(
+                            key: const Key('animated_dice'),
+                            size: 64,
+                            visualScale: .88,
+                            targetValue: _isDiceAnimating
+                                ? _animations.presentedDiceValue ??
+                                    _game.diceValue
+                                : _game.diceValue,
+                            rollId: _diceRollId,
+                            canRoll: _canAct &&
+                                !_aiPlayers.contains(_game.activePlayer) &&
+                                _game.diceValue == null &&
+                                !_isDiceAnimating &&
+                                !_movementController.isAnimating &&
+                                _game.winner == null,
+                            isWaitingForRoll: _game.diceValue == null &&
+                                _game.winner == null &&
+                                !_movementController.isAnimating,
+                            onRollRequested: _roll,
+                            onAnimationComplete: _handleDiceAnimationComplete,
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ),
-                if (_game.winner != null)
-                  Positioned(
-                    left: 150,
-                    top: 480,
-                    width: 276,
-                    height: 80,
+                  result:
+                      _game.winner == null || _movementController.isAnimating
+                          ? null
+                          : MatchResultPresentation(onRematch: _restartMatch),
+                  status: Semantics(
+                    key: const Key('turn_status'),
+                    liveRegion: true,
+                    label: '$_statusText. $_actionInstruction',
                     child: Center(
-                      child: FilledButton(
-                        onPressed: _restartMatch,
-                        child: const Text('PLAY AGAIN'),
+                      child: Text(
+                        _game.winner != null && !_movementController.isAnimating
+                            ? _statusText
+                            : '$_actionInstruction · ${_profileFor(_movementController.isAnimating && _landingPlan != null ? _landingPlan!.player : _presentedPlayer).displayName}',
+                        key: const Key('match_action_instruction'),
+                        textAlign: TextAlign.center,
+                        style: AppTypography.status,
                       ),
                     ),
                   ),
-              ],
+                  utilities: MatchUtilityBar(
+                    onChat: _showLocalChat,
+                    onMore: _showMoreMenu,
+                  ),
+                  boardBuilder: (context, scale) => AnimatedBuilder(
+                    animation: _boardMotion,
+                    builder: (_, __) => Transform.translate(
+                      offset: Offset(_captureShake, 0),
+                      child: CachedLudoBoard(
+                        canvasScale: scale,
+                        overlays: [
+                          const MatchBoardFocusFrame(),
+                          const MatchSafeStarLayer(),
+                          Positioned.fill(
+                            child: MatchPawnLayer(
+                              game: _game,
+                              animations: _animations,
+                              canvasScale: scale,
+                              isTurnResolutionPending:
+                                  _turnResolution.isPending,
+                              aiPlayers: _aiPlayers,
+                              shakeKeys: _shakeKeys,
+                              reduceMotion: _reduceMotion,
+                              lastLandingPlan: _lastLandingPlan,
+                              landingSequence: _landingSequence,
+                              onMove: _selectOrMovePawn,
+                              onInvalidMove: _showInvalidMoveFeedback,
+                            ),
+                          ),
+                          if (_landingSequence > 0 && _lastLandingPlan != null)
+                            MatchLandingCelebration(
+                              key: ValueKey(_landingSequence),
+                              plan: _lastLandingPlan!,
+                            ),
+                          if (_lastLandingPlan?.feedback
+                              case final String message)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: Center(
+                                  child: TweenAnimationBuilder<double>(
+                                    key: ValueKey(
+                                      'event-$_landingSequence',
+                                    ),
+                                    tween: Tween(begin: 0, end: 1),
+                                    duration: const Duration(
+                                      milliseconds: 1500,
+                                    ),
+                                    builder: (context, progress, child) =>
+                                        Opacity(
+                                      opacity: 1 -
+                                          ((progress - .8) * 5)
+                                              .clamp(0.0, 1.0)
+                                              .toDouble(),
+                                      child: child,
+                                    ),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xDD211A0D),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                          horizontal: 16,
+                                        ),
+                                        child: Text(message),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_selectedPawnIndex != null)
+                            MatchDestinationPreview(
+                              game: _game,
+                              selectedPawnIndex: _selectedPawnIndex!,
+                              animation: _previewController,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _requestExit() async {
+    if (!mounted || _exitDialogOpen || _allowExit) return;
+    setState(() => _exitDialogOpen = true);
+    _aiScheduler.cancel();
+    _turnResolution.cancel();
+    var saved = false;
+    try {
+      await _persistMatch().timeout(const Duration(seconds: 3));
+      saved = _persistence.lastSaveSucceeded == true;
+    } catch (_) {
+      // A slow platform store must not trap navigation. Its queued write can
+      // still finish; never promise recovery until it has actually succeeded.
+    }
+    if (!mounted) return;
+    final confirmed = await MatchDialogs.confirmExit(context, saved: saved);
+    if (!mounted) return;
+    if (confirmed == true) {
+      setState(() => _allowExit = true);
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _exitDialogOpen = false);
+    _resumeAcceptedTurn();
   }
 
   void _showLocalChat() {
@@ -626,25 +784,29 @@ class _MatchScreenState extends State<MatchScreen>
     );
   }
 
-  void _displayReaction(String reaction) {
-    if (!mounted) return;
-    _reactionDismissTimer?.cancel();
-    setState(() => _activeReaction = reaction);
-    _reactionDismissTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) {
-        setState(() => _activeReaction = null);
-      }
-    });
-  }
+  void _displayReaction(String reaction) =>
+      _social.show(_game.activePlayer, reaction);
 
-  void _showQuickReactions() {
+  void _showPlayerChat(PlayerColor player) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF17120B),
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF12121A),
+      builder: (_) => LocalMatchChatSheet(
+        profileName: _profileFor(player).displayName,
+        onMessage: (text) => _social.show(player, text),
+      ),
+    );
+  }
+
+  void _showPlayerReactions(PlayerColor player) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF12121A),
       builder: (pickerContext) => MatchReactionPicker(
         onReaction: (reaction) {
           Navigator.of(pickerContext).pop();
-          _displayReaction(reaction);
+          _social.show(player, reaction);
         },
       ),
     );
@@ -653,10 +815,48 @@ class _MatchScreenState extends State<MatchScreen>
   void _showMoreMenu() {
     MatchDialogs.showMoreMenu(context).then((action) {
       if (!mounted) return;
-      if (action == 'restart') {
+      if (action == 'rules') {
+        final profile = _game.ruleProfile;
+        final summary =
+            '${ModeRegistry.definition(_game.configuration.mode).description}\n\n'
+            'Profile: ${profile.id}@${profile.version}. Exact finish required.\n'
+            'Bonus on six: ${profile.extraTurnOnSix ? 'yes' : 'no'}; '
+            'capture: ${profile.extraTurnOnCapture ? 'yes' : 'no'}; '
+            'finish: ${profile.extraTurnOnFinish ? 'yes' : 'no'}.\n'
+            'Third-six forfeiture: ${profile.threeConsecutiveSixesPenalty ? 'yes' : 'no'}.\n'
+            '${_game.configuration.isTeamUp ? 'All eight team pawns must finish. Friendly losses do not earn capture bonuses.' : 'Finish ${_game.configuration.finishTarget} pawns to win.'}';
+        showDialog<void>(
+          context: context,
+          builder: (dialog) => Theme(
+            data: ThemeData.dark(),
+            child: AlertDialog(
+              title: const Text('Match rules'),
+              content: SingleChildScrollView(child: Text(summary)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialog).pop(),
+                  child: const Text('CLOSE'),
+                ),
+              ],
+            ),
+          ),
+        );
+      } else if (action == 'feedback') {
+        showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: const Color(0xFF17120B),
+          builder: (_) => Theme(
+            data: ThemeData.dark(),
+            child: MatchFeedbackSettings(
+              value: _feedbackPreferences,
+              onChanged: _changeFeedbackPreferences,
+            ),
+          ),
+        );
+      } else if (action == 'restart') {
         _confirmRestart();
       } else if (action == 'exit') {
-        Navigator.of(context).pop();
+        unawaited(_requestExit());
       }
     });
   }
@@ -667,6 +867,11 @@ class _MatchScreenState extends State<MatchScreen>
   }
 
   void _restartMatch() {
+    final previousFeedback = _feedback;
+    _feedback = MatchFeedback();
+    unawaited(previousFeedback.dispose());
+    if (_feedbackPreferences.sound) unawaited(_feedback.prepare());
+    _social.clear();
     _aiScheduler.cancel();
     _turnResolution.cancel();
     _animations.resetForNewMatch();
@@ -674,7 +879,14 @@ class _MatchScreenState extends State<MatchScreen>
       _landingPlan = null;
       _lastLandingPlan = null;
       _landingSequence = 0;
-      _matchController.reset(_newMatchSession(LudoGame.initial()));
+      _matchController.reset(
+        _newMatchSession(
+          LudoGame.initial(
+            ruleProfile: _game.ruleProfile,
+            configuration: _game.configuration,
+          ),
+        ),
+      );
       _selectedPawnIndex = null;
     });
     unawaited(_persistMatch());
@@ -685,7 +897,8 @@ class _MatchScreenState extends State<MatchScreen>
     // A tap on a legal pawn commits the move immediately. The dice has
     // already been accepted by MatchSession, so a second confirmation tap
     // adds friction without improving rule validation.
-    if (_turnResolution.isPending ||
+    if (!_canAct ||
+        _turnResolution.isPending ||
         _isDiceAnimating ||
         _movementController.isAnimating ||
         !_game.legalPawnIndices().contains(pawnIndex)) {
@@ -694,312 +907,5 @@ class _MatchScreenState extends State<MatchScreen>
     setState(() => _selectedPawnIndex = null);
     _previewController.stop();
     _move(pawnIndex);
-  }
-
-  Widget _buildDestinationPreview() {
-    final pawnIndex = _selectedPawnIndex!;
-    final roll = _game.diceValue!;
-    final progress = _game.currentPlayer.pawnProgress[pawnIndex];
-    final target = progress == -1 ? 0 : progress + roll;
-    final point = BoardGeometry.canvasPosition(
-      BoardGeometry.normalizedPosition(_game.activePlayer, target, pawnIndex),
-    );
-    // Derive the visual arrows from the same authoritative progress anchors
-    // as pawn movement, including turns and home-lane transitions.
-    final routePoints = <Offset>[];
-    for (var step = progress; step <= target; step++) {
-      final anchor = BoardGeometry.canvasPosition(
-        BoardGeometry.normalizedPosition(
-          _game.activePlayer,
-          step,
-          pawnIndex,
-        ),
-      );
-      routePoints.add(Offset(anchor.x, anchor.y));
-    }
-    final evaluation = _game.evaluatePawnMove(pawnIndex);
-    var type = DestinationPreviewType.standard;
-    if (evaluation is ValidMove && evaluation.isCapture) {
-      type = DestinationPreviewType.capture;
-    } else if (target < BoardGeometry.playerTrackLength) {
-      final cell = BoardGeometry.physicalTrackCell(_game.activePlayer, target);
-      final hasOpponent = _game.players.any(
-        (player) =>
-            player.color != _game.activePlayer &&
-            player.pawnProgress.any(
-              (opponentProgress) =>
-                  opponentProgress >= 0 &&
-                  opponentProgress < BoardGeometry.playerTrackLength &&
-                  BoardGeometry.physicalTrackCell(
-                        player.color,
-                        opponentProgress,
-                      ) ==
-                      cell,
-            ),
-      );
-      if (hasOpponent && BoardGeometry.safeTrackCells.contains(cell)) {
-        type = DestinationPreviewType.safeCoexist;
-      }
-    }
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: AnimatedBuilder(
-          animation: _previewController,
-          builder: (context, child) => CustomPaint(
-            key: const Key('destination_preview'),
-            painter: DestinationPreviewPainter(
-              targetCenter: Offset(point.x, point.y),
-              routePoints: routePoints,
-              cellSize: 36,
-              playerColor: _game.activePlayer.color,
-              previewType: type,
-              animationProgress:
-                  MediaQuery.maybeOf(context)?.disableAnimations == true
-                      ? 0
-                      : _previewController.value,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _handleStackTap(List<int> movablePawnIndices) {
-    if (_selectedPawnIndex != null &&
-        movablePawnIndices.contains(_selectedPawnIndex)) {
-      _selectOrMovePawn(_selectedPawnIndex!);
-      return;
-    }
-    if (movablePawnIndices.isEmpty) {
-      return;
-    }
-    if (movablePawnIndices.length == 1) {
-      _selectOrMovePawn(movablePawnIndices.single);
-      return;
-    }
-
-    showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: const Color(0xFF17120B),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'CHOOSE A PAWN',
-                style: TextStyle(
-                  color: Color(0xFFFFC857),
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.4,
-                ),
-              ),
-              const SizedBox(height: 12),
-              for (final index in movablePawnIndices)
-                ListTile(
-                  leading: Icon(
-                    Icons.circle,
-                    color: _game.activePlayer.color,
-                  ),
-                  title: Text(
-                    'Pawn ${index + 1}',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  trailing: const Icon(
-                    Icons.chevron_right,
-                    color: Color(0xFFFFC857),
-                  ),
-                  onTap: () => Navigator.of(sheetContext).pop(index),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ).then((selectedIndex) {
-      if (selectedIndex != null && mounted) {
-        _selectOrMovePawn(selectedIndex);
-      }
-    });
-  }
-
-  List<Widget> _buildPawnsWithClusters(double canvasScale) {
-    // Index players once per frame instead of searching for each pawn.
-    final playersByColor = {
-      for (final player in _game.players) player.color: player,
-    };
-    final clusters = <int, List<({PlayerColor color, int pawnIndex})>>{};
-    for (final color in PlayerColor.turnOrder) {
-      final player = playersByColor[color]!;
-      for (var pawnIndex = 0;
-          pawnIndex < player.pawnProgress.length;
-          pawnIndex++) {
-        final point = _pawnPosition(color, pawnIndex);
-        final key = PawnLayoutSolver.clusterKey(point);
-        clusters.putIfAbsent(key, () => []).add(
-          (color: color, pawnIndex: pawnIndex),
-        );
-      }
-    }
-    for (final occupants in clusters.values) {
-      occupants.sort((a, b) {
-        final colorOrder = PlayerColor.turnOrder.indexOf(a.color).compareTo(
-              PlayerColor.turnOrder.indexOf(b.color),
-            );
-        return colorOrder != 0
-            ? colorOrder
-            : a.pawnIndex.compareTo(b.pawnIndex);
-      });
-    }
-    final legalIndices = _game.legalPawnIndices().toSet();
-    return [
-      for (final color in PlayerColor.turnOrder)
-        for (var pawnIndex = 0; pawnIndex < 4; pawnIndex++)
-          _buildPawn(
-            color,
-            pawnIndex,
-            playersByColor[color]!,
-            clusters,
-            legalIndices,
-            canvasScale,
-          ),
-    ];
-  }
-
-  Widget _buildPawn(
-    PlayerColor color,
-    int pawnIndex,
-    LudoPlayer player,
-    Map<int, List<({PlayerColor color, int pawnIndex})>> clusters,
-    Set<int> legalIndices,
-    double canvasScale,
-  ) {
-    final progress = player.pawnProgress[pawnIndex];
-    final normalized = _pawnPosition(color, pawnIndex);
-    final canvasPoint = BoardGeometry.canvasPosition(normalized);
-    final occupants = clusters[PawnLayoutSolver.clusterKey(normalized)] ??
-        [
-          (color: color, pawnIndex: pawnIndex),
-        ];
-    final stackIndex = occupants.indexWhere(
-      (item) => item.color == color && item.pawnIndex == pawnIndex,
-    );
-    final stacked = occupants.length > 1;
-    final slot = PawnLayoutSolver.stackOffset(stackIndex, occupants.length);
-    final visualOffset = Offset(slot.x, slot.y);
-    final size = stacked ? 16.0 : (progress == -1 ? 30.0 : 27.0);
-    final isHumanTurn =
-        !widget.aiPlayers.contains(color) && color == _game.activePlayer;
-    final canMove = !_isDiceAnimating &&
-        !_movementController.isAnimating &&
-        !_turnResolution.isPending &&
-        isHumanTurn &&
-        legalIndices.contains(pawnIndex);
-    final canExplainInvalidMove = !_isDiceAnimating &&
-        !_movementController.isAnimating &&
-        !_turnResolution.isPending &&
-        isHumanTurn &&
-        _game.diceValue != null &&
-        !legalIndices.contains(pawnIndex);
-    final movableStackIndices = occupants
-        .where(
-          (item) =>
-              item.color == _game.activePlayer &&
-              legalIndices.contains(item.pawnIndex),
-        )
-        .map((item) => item.pawnIndex)
-        .toList(growable: false);
-    final stackTapIndex = occupants.indexWhere(
-      (item) =>
-          item.color == _game.activePlayer &&
-          legalIndices.contains(item.pawnIndex),
-    );
-    final isStackTapTarget = stacked && stackIndex == stackTapIndex;
-    final isCurrentPlayer = color == _game.activePlayer;
-    final tapPosition = stacked
-        ? Offset(canvasPoint.x, canvasPoint.y)
-        : Offset(canvasPoint.x, canvasPoint.y) + visualOffset;
-
-    // The canvas is scaled to fit the phone. Expand the design-space hitbox
-    // inversely so its transformed physical bounds never fall below 44×48 dp.
-    final hitTargetWidth = math.max(44.0, 44.0 / canvasScale);
-    final hitTargetHeight = math.max(48.0, 48.0 / canvasScale);
-    final shakeKey = _shakeKeys.putIfAbsent(
-      '${color.name}-$pawnIndex',
-      GlobalKey<ShakeFeedbackWrapperState>.new,
-    );
-    return Positioned(
-      left: tapPosition.dx - hitTargetWidth / 2,
-      top: tapPosition.dy - hitTargetHeight / 2,
-      width: hitTargetWidth,
-      height: hitTargetHeight,
-      child: IgnorePointer(
-        // Inactive/non-legal pawns must not cover a legal pawn's enlarged
-        // touch target when adjacent cells overlap on compact screens.
-        ignoring:
-            stacked ? !isStackTapTarget : !canMove && !canExplainInvalidMove,
-        child: Semantics(
-          button: stacked ? isStackTapTarget : canMove || canExplainInvalidMove,
-          label: stacked
-              ? 'Choose a movable pawn from this shared cell'
-              : '${color.name} pawn ${pawnIndex + 1}',
-          value: progress == -1
-              ? 'In yard'
-              : progress == 56
-                  ? 'Home'
-                  : 'Progress $progress of 56',
-          hint: stacked
-              ? 'Double tap to choose which movable pawn to move.'
-              : canMove
-                  ? 'Double tap to move this pawn.'
-                  : canExplainInvalidMove
-                      ? 'Double tap to hear why this pawn cannot move.'
-                      : widget.aiPlayers.contains(color)
-                          ? 'Controlled by the AI opponent.'
-                          : 'Not movable on this turn.',
-          child: GestureDetector(
-            key: Key('pawn_${color.name}_$pawnIndex'),
-            behavior: HitTestBehavior.opaque,
-            onTap: stacked
-                ? (isStackTapTarget
-                    ? () => _handleStackTap(movableStackIndices)
-                    : null)
-                : canMove
-                    ? () => _selectOrMovePawn(pawnIndex)
-                    : canExplainInvalidMove
-                        ? () => _showInvalidMoveFeedback(pawnIndex)
-                        : null,
-            child: Center(
-              child: Transform.translate(
-                offset: visualOffset,
-                child: ShakeFeedbackWrapper(
-                  key: shakeKey,
-                  child: AnimatedScale(
-                    scale: canMove ? 1.12 : 1,
-                    duration: const Duration(milliseconds: 180),
-                    child: Transform.rotate(
-                      angle: _animations.pawn.color == color &&
-                              _animations.pawn.pawnIndex == pawnIndex
-                          ? math.sin(_movementController.value * math.pi * 2) *
-                              0.08
-                          : 0,
-                      child: GlassyPawn(
-                        color: color.color,
-                        size: size,
-                        isCurrentPlayer: isCurrentPlayer,
-                        isMovable: canMove,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:ludo_lovers/src/features/board_preview/board_preview_screen.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -13,6 +14,8 @@ import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/player_color.dart';
 import 'package:ludo_lovers/src/game/presentation/luxury_dice.dart';
 import 'package:ludo_lovers/src/app.dart';
+import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_store.dart';
+import 'support/wait_for_board_artwork.dart';
 
 Future<void> _capturePng(WidgetTester tester, Key key, String path) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
@@ -53,7 +56,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
 
       expect(find.text('LUDO LOVERS'), findsOneWidget);
-      expect(find.text('PLAY • CONNECT • LOVE'), findsOneWidget);
+      expect(find.text('VS Computer'), findsOneWidget);
       expect(find.byKey(const Key('brand_logo')), findsOneWidget);
       expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
 
@@ -67,19 +70,16 @@ void main() {
     },
   );
 
-  testWidgets('first launch shows onboarding and skip reaches home',
+  testWidgets('first launch goes straight from splash to Play Now',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const LudoLoversApp());
     expect(find.byKey(const Key('splash_background')), findsOneWidget);
     expect(find.text('LUDO LOVERS'), findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 1800));
     await tester.pumpAndSettle();
 
-    expect(find.text('WELCOME TO LUDO LOVERS'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('skip_onboarding')));
-    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsNothing);
     expect(find.text('LUDO LOVERS'), findsOneWidget);
     expect(find.byKey(const Key('brand_logo')), findsOneWidget);
     expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
@@ -123,9 +123,11 @@ void main() {
       await tester.pump();
 
       final canvas = tester.getSize(find.byKey(const Key('match_canvas')));
+      final stage = tester.getSize(find.byKey(const Key('board_stage')));
+      expect(stage.width, closeTo(stage.height, .001));
       final artwork = tester.getSize(find.byKey(const Key('board_artwork')));
       expect(canvas.width, lessThanOrEqualTo(viewport.width));
-      expect(canvas.height, lessThanOrEqualTo(viewport.height));
+      expect(stage.height, lessThanOrEqualTo(viewport.height));
       expect(canvas.width / canvas.height, closeTo(9 / 16, 0.001));
       expect(artwork.width / artwork.height, closeTo(835 / 851, 0.001));
       expect(
@@ -220,14 +222,14 @@ void main() {
       tester
           .widget<LuxuryDiceButton>(find.byKey(const Key('animated_dice')))
           .targetValue,
-      6,
+      isNull,
     );
 
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
+    await waitForBoardArtwork(tester);
     await tester.pumpAndSettle();
     // One tap now commits the legal pawn move; six grants another turn.
     expect(find.byKey(const Key('destination_preview')), findsNothing);
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     expect(
       tester
           .widget<Semantics>(find.byKey(const Key('luxury_dice_semantics')))
@@ -237,7 +239,10 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('roll_dice')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(); // Establish the tumble ticker at time zero.
+    await tester.pump(const Duration(milliseconds: 501));
+    expect(find.bySemanticsLabel('Dice rolling'), findsNothing);
     expect(
       tester
           .widget<LuxuryDiceButton>(find.byKey(const Key('animated_dice')))
@@ -246,17 +251,17 @@ void main() {
     );
 
     // Only the pawn already on the track can use a non-six roll, so it moves
-    // automatically after the dice reveal and 350 ms anticipation window.
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 349));
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+    // automatically after the dice reveal and 180 ms anticipation window.
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 179));
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1));
-    expect(find.text('GREEN · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
   });
 
-  testWidgets(
-      'offers a chooser when multiple legal pawns share a cell on compact phones',
+  testWidgets('moves a shared-cell pawn directly on compact phones',
       (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -281,24 +286,20 @@ void main() {
         tester.getRect(find.byKey(const Key('pawn_orange_0')));
     final secondHitTarget =
         tester.getRect(find.byKey(const Key('pawn_orange_1')));
-    expect(firstHitTarget.width, greaterThanOrEqualTo(44));
-    expect(firstHitTarget.height, greaterThanOrEqualTo(44));
-    expect(secondHitTarget.width, greaterThanOrEqualTo(44));
-    expect(secondHitTarget.height, greaterThanOrEqualTo(44));
+    expect(firstHitTarget.width, greaterThanOrEqualTo(48));
+    expect(firstHitTarget.height, greaterThanOrEqualTo(48));
+    expect(secondHitTarget.width, greaterThanOrEqualTo(48));
+    expect(secondHitTarget.height, greaterThanOrEqualTo(48));
 
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
+    await waitForBoardArtwork(tester);
+    await tester.tap(find.byKey(const Key('pawn_orange_1')));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('CHOOSE A PAWN'), findsOneWidget);
-    expect(find.text('Pawn 1'), findsOneWidget);
-    expect(find.text('Pawn 2'), findsOneWidget);
-
-    await tester.tap(find.text('Pawn 2'));
-    await tester.pumpAndSettle();
-    // Choosing from a shared-cell sheet is the single move selection.
+    expect(find.text('Pawn 1'), findsNothing);
+    expect(find.text('Pawn 2'), findsNothing);
     expect(find.byKey(const Key('destination_preview')), findsNothing);
-    expect(find.text('GREEN · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
   });
   testWidgets('AI dice roll animates before its move or turn pass',
       (tester) async {
@@ -353,13 +354,13 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pump();
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
 
     // Complete the 600 ms dice reveal, then the 600 ms visible no-move delay.
     await tester.pump(const Duration(milliseconds: 610));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
-    expect(find.text('GREEN · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('GREEN · YOUR TURN')), findsOneWidget);
   });
 
   testWidgets(
@@ -370,15 +371,18 @@ void main() {
           home: MatchScreen(rollDice: () => 6),
         ),
       );
-      await tester.tap(find.byKey(const Key('roll_dice')));
-      await tester.pumpAndSettle();
-
       final pawn = find.byKey(const Key('pawn_orange_0'));
       final start = tester.getTopLeft(pawn);
-      await tester.tap(pawn);
+      await waitForBoardArtwork(tester);
+      await tester.tap(find.byKey(const Key('roll_dice')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 421));
       // The first frame establishes the ticker start time; advance it only
       // after that frame so this assertion samples actual interpolation.
       await tester.pump();
+      await tester
+          .pump(Duration.zero); // Flush the zero-delay deployment timer.
+      await tester.pump(); // Establish its movement ticker.
       await tester.pump(const Duration(milliseconds: 55));
       final inMotion = tester.getTopLeft(pawn);
       expect(inMotion, isNot(start));
@@ -387,7 +391,10 @@ void main() {
       await tester.pumpAndSettle();
       final finish = tester.getTopLeft(pawn);
       expect(finish, isNot(inMotion));
-      expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -407,11 +414,10 @@ void main() {
       );
 
       await tester.tap(find.byKey(const Key('roll_dice')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 421));
       expect(rollCount, 1);
 
-      final pawn = find.byKey(const Key('pawn_orange_0'));
-      await tester.tap(pawn);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
 
@@ -447,11 +453,13 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
+    await waitForBoardArtwork(tester);
     await tester.tap(find.byKey(const Key('pawn_orange_0')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('pawn_orange_0')));
-    await tester.pumpAndSettle();
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+    final saved = await const SavedMatchStore().load();
+    expect(saved!.game.players.first.pawnProgress[0], 0);
+    expect(saved.game.diceValue, isNull);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
     expect(find.byKey(const Key('pawn_orange_0')), findsOneWidget);
   });
 
@@ -472,12 +480,12 @@ void main() {
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
     // Exactly one pawn can move, so the match screen moves it automatically
-    // after the 350 ms anticipation window.
+    // after the 180 ms anticipation window.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
     expect(find.text('CAPTURE! EXTRA TURN'), findsOneWidget);
-    expect(find.text('ORANGE · YOUR TURN'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('ORANGE · YOUR TURN')), findsOneWidget);
   });
 
   testWidgets('shows home feedback when a pawn reaches the finish',
@@ -502,6 +510,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PAWN HOME!'), findsOneWidget);
+    expect(find.byKey(const Key('home_token_orange_0')), findsOneWidget);
   });
 
   testWidgets(
@@ -541,6 +550,8 @@ void main() {
         expect(find.byKey(const Key('roll_dice')), findsOneWidget);
         await tester.tap(find.byKey(const Key('exit_match')));
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('confirm_leave_match')));
+        await tester.pumpAndSettle();
       }
     },
   );
@@ -557,11 +568,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('open_game_setup')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('open_board_preview')),
-      300,
-    );
-    await tester.tap(find.byKey(const Key('open_board_preview')));
+    expect(find.byKey(const Key('open_board_preview')), findsNothing);
+    await tester.pumpWidget(const MaterialApp(home: BoardPreviewScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('BOARD PREVIEW'), findsOneWidget);
