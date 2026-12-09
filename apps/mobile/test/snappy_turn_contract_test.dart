@@ -23,17 +23,18 @@ MatchCommandController controller(LudoGame game) => MatchCommandController(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  test('new local v2 is explicit and old snapshots retain their rules', () {
-    final old = LudoGame.initial();
+  test('new local matches retain v1 and explicit v2 snapshots retain rules',
+      () {
+    final old = LudoGame.initial(ruleProfile: LudoRuleProfile.currentV2);
     final current = ModeRegistry.create(MatchMode.compatibility);
-    expect(current.ruleProfile, LudoRuleProfile.currentV2);
+    expect(current.ruleProfile, LudoRuleProfile.currentV1);
     expect(
       LudoGame.decodeSnapshot(old.encodeSnapshot()).ruleProfile,
-      LudoRuleProfile.currentV1,
+      LudoRuleProfile.currentV2,
     );
     expect(
       LudoGame.decodeSnapshot(current.encodeSnapshot()).ruleProfile,
-      LudoRuleProfile.currentV2,
+      LudoRuleProfile.currentV1,
     );
     expect(
       ModeRegistry.create(MatchMode.classic).ruleProfile,
