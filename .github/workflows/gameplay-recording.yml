@@ -20,7 +20,12 @@ concurrency:
 
 jobs:
   android-recording:
+    strategy:
+      fail-fast: false
+      matrix:
+        viewport: [320x640, 360x800, 393x873, 430x932]
     env:
+      LUDO_CAPTURE_SIZE: ${{ matrix.viewport }}
       LUDO_GAMEPLAY_RECORDING: "true"
       LUDO_BRANDING_RECORDING: "true"
       LUDO_SOFTWARE_RENDERING: "true"
@@ -29,10 +34,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: subosito/flutter-action@v2
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           channel: stable
           flutter-version: '3.35.7'
@@ -51,7 +57,7 @@ jobs:
         working-directory: apps/mobile
         run: python3 tool/generate_branding.py --apply
       - name: Cache pinned Android Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -82,16 +88,16 @@ jobs:
           (cd android && ./gradlew --stop)
           free -m
       - name: Download exact historical normal APK for before screenshots
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ludo-android-acceptance-apk
           run-id: ${{ inputs.baseline_run_id || '44875002916' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: apps/mobile/test-artifacts/baseline-apk
       - name: Upload updated normal installed-app APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ludo-branded-normal-debug-apk
+          name: ludo-branded-normal-debug-apk-${{ matrix.viewport }}
           path: apps/mobile/build/app/outputs/flutter-apk/app-branding-debug.apk
           retention-days: 30
           if-no-files-found: error
@@ -103,7 +109,7 @@ jobs:
           ls -l /dev/kvm
       - name: Android emulator integration smoke test
         timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 33
           target: google_apis
@@ -112,13 +118,13 @@ jobs:
           ram-size: 2048M
           heap-size: 512M
           emulator-boot-timeout: 420
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -feature -Vulkan -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swangle -feature -Vulkan -noaudio -no-boot-anim -camera-back none
           # Software OpenGL is the checkpoint configuration, not a physical GPU
           # acceptance result or a proven fix for historical emulator loss.
           disable-animations: false
           working-directory: apps/mobile
           script: |
-            adb -s emulator-5554 shell wm size 360x800
+            adb -s emulator-5554 shell wm size ${{ matrix.viewport }}
             adb -s emulator-5554 shell wm density 160
             bash ../../.github/scripts/android_integration.sh
             python3 ../../.github/scripts/verify_gameplay_video.py test-artifacts/gameplay/gameplay-android.mp4
@@ -132,17 +138,17 @@ jobs:
           timeout 10s adb -s emulator-5554 shell getprop > apps/mobile/test-artifacts/gameplay/device-properties-after-exit.txt 2>&1 || true
       - name: Upload recording, assertions and live diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ludo-gameplay-android-seeded-${{ github.event.pull_request.head.sha || github.sha }}
+          name: ludo-gameplay-android-seeded-${{ matrix.viewport }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: apps/mobile/test-artifacts/gameplay/
           retention-days: 30
           if-no-files-found: error
       - name: Upload installed Android emulator screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ludo-recording-native-screenshots
+          name: ludo-recording-native-screenshots-${{ matrix.viewport }}
           path: apps/mobile/test-artifacts/native/*.png
           if-no-files-found: error
       - name: Collect emulator diagnostics on failure
@@ -163,8 +169,8 @@ jobs:
           timeout 15s adb -s emulator-5554 logcat -d -t 3000 > emulator-diagnostics/logcat.txt 2>&1 || true
       - name: Upload emulator diagnostics
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ludo-recording-failure-diagnostics
+          name: ludo-recording-failure-diagnostics-${{ matrix.viewport }}
           path: emulator-diagnostics/
           if-no-files-found: warn

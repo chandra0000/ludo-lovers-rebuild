@@ -7,7 +7,12 @@ import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_stor
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  for (final size in const [Size(320, 640), Size(430, 932)]) {
+  for (final size in const [
+    Size(320, 640),
+    Size(360, 800),
+    Size(393, 873),
+    Size(430, 932),
+  ]) {
     testWidgets('profiles and status fit at 150 percent text on $size',
         (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
@@ -31,7 +36,9 @@ void main() {
         expect(avatar.width, greaterThanOrEqualTo(31.99));
         expect(avatar.width, closeTo(avatar.height, .01));
       }
-      expect(find.textContaining('Roll dice'), findsOneWidget);
+      final header = tester.getRect(find.byKey(const Key('match_top_rail')));
+      final instruction = tester.getRect(find.textContaining('Roll dice'));
+      expect(header.contains(instruction.center), isTrue);
       expect(
         tester.getRect(find.byKey(const Key('exit_match'))).width,
         greaterThanOrEqualTo(48),
@@ -39,7 +46,7 @@ void main() {
     });
   }
 
-  testWidgets('48dp chooser exposes legal pawns and executes a selection once',
+  testWidgets('equivalent yard pawns deploy once without opening a sheet',
       (tester) async {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -58,22 +65,13 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('roll_dice')));
     await tester.pumpAndSettle();
-    final chooser = find.byKey(const Key('accessible_pawn_chooser'));
-    final bounds = tester.getRect(chooser);
-    expect(bounds.width, greaterThanOrEqualTo(48));
-    expect(bounds.height, greaterThanOrEqualTo(48));
-    await tester.tap(chooser);
-    await tester.pumpAndSettle();
-    for (var index = 1; index <= 4; index++) {
-      expect(find.text('Pawn $index'), findsOneWidget);
-    }
-    await tester.tap(find.text('Pawn 1'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('accessible_pawn_chooser')), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     final game = (await const SavedMatchStore().load())!.game;
     expect(game.stateVersion, 2);
     expect(game.players.first.pawnProgress[0], 0);
     expect(rolls, 1);
-    expect(chooser, findsNothing);
+
     expect(tester.takeException(), isNull);
   });
 }

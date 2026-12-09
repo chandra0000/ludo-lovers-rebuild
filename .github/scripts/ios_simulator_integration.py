@@ -13,9 +13,9 @@ import urllib.request
 DIAGNOSTICS = Path('../../simulator-diagnostics')
 
 
-def run(stage, args, seconds, capture=False):
+def run(stage, args, seconds, capture=False, env=None):
     print(f'IOS STAGE: {stage}', flush=True)
-    return subprocess.run(args, check=True, timeout=seconds, text=True,
+    return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
                           stdout=subprocess.PIPE if capture else None).stdout
 
 
@@ -74,31 +74,30 @@ def main():
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
         uri = f'http://127.0.0.1:{port}/'
-        # A console-attached simctl launch stalled without acknowledging a PID
-        # in run45011448495. Separate launch acknowledgement from VM readiness;
-        # retain unified logs rather than blocking launch on console attachment.
-        launch_args = ['xcrun', 'simctl', 'launch', '--terminate-running-process',
-            device_id, bundle_id, '--enable-dart-profiling',
-            f'--vm-service-port={port}', '--disable-service-auth-codes', '--disable-vm-service-publication']
-        result = subprocess.run(launch_args, text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, timeout=30)
-        (DIAGNOSTICS / 'integration-console.txt').write_text(result.stdout)
-        print('IOS STAGE: launch acknowledgement\n' + result.stdout, flush=True)
-        result.check_returncode()
+        print('IOS STAGE: launch with captured console', flush=True)
+        log_path = DIAGNOSTICS / 'integration-console.txt'
+        log = log_path.open('w')
+        console = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', '--terminate-running-process',
+            device_id, bundle_id, '--enable-dart-profiling', '--enable-checked-mode', '--verify-entry-points',
+            f'--vm-service-port={port}', '--disable-service-auth-codes', '--disable-vm-service-publication'],
+            stdout=log, stderr=subprocess.STDOUT, text=True)
         deadline = time.monotonic() + 60
         ready = False
         while time.monotonic() < deadline:
             ready = vm_ready(uri)
             if ready:
                 break
+            if console.poll() is not None:
+                raise RuntimeError('Simulator launch exited before VM service; see integration-console.txt')
             time.sleep(.1)
         if not ready:
             raise TimeoutError('No VM service within 60s; see integration-console.txt and integration-unified.txt')
-        # Attach directly to the ready local service instead of Flutter's
-        # implicit install/launch/log-discovery path that stalled in the failed run.
-        run('attach integration driver', ['flutter', 'drive', '--no-pub',
-            '--driver=test_driver/native_capture_driver.dart', '--use-existing-app=' + uri,
-            '--no-keep-app-running', '-d', device_id], 180)
+        # VM readiness is already proven. Invoke the existing integration host
+        # directly, avoiding redundant Flutter device discovery and DDS startup.
+        # Keep the original deadline, screenshot checks and simulator cleanup.
+        run('attach integration driver', ['dart',
+            'test_driver/native_capture_driver.dart'], 180,
+            env={**os.environ, 'VM_SERVICE_URL': uri})
         run('verify native PNGs', ['python3', 'tool/verify_responsive_screenshots.py',
             '--native-directory', 'test-artifacts/native'], 30)
     finally:

@@ -1,3 +1,11 @@
+# Historical footage receipt — retained on 2026-12-09
+
+This is evidence for the explicitly identified #75/#76 revisions below, not current main, current visual approval or physical-device performance. Those implementation branches have since been integrated into the accepted baseline. Later loading, victory/rematch and four-viewport recording work is tracked in #116–#127 and its dated receipts; missing scenes in these old clips do not imply they are missing from every newer implementation.
+
+The original measurements, hashes, failures and renderer limitations are preserved. This documentation-only integration changes no app/workflow byte and clears no runtime, GPU, signing, store or owner gate.
+
+---
+
 # Native Android footage review — 2026-11-22
 
 Reviewed sampled frames, native PNGs, artifact metadata, and asserted gameplay events from two actual installed Android recordings. Both clips use Android API 33, a 360 × 800 screen at 160 dpi, a debug APK, and Skia software rendering. The match scenarios use test-only seeded rolls and staged board positions.

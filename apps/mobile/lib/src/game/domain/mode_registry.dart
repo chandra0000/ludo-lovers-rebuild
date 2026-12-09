@@ -18,6 +18,8 @@ class ModeDefinition {
   final ModeAvailability availability;
   bool get supportsOffline => true;
   bool get supportsOnline => false;
+
+  /// Rule-policy metadata; seating schemas version independently.
   int get version => 1;
 }
 
@@ -29,8 +31,8 @@ class ModeRegistry {
     ModeDefinition(
       mode: MatchMode.compatibility,
       name: 'Local game',
-      description: 'Four seats · current compatibility rules',
-      playerCounts: [4],
+      description: '2–4 local players · opposite colours for two players',
+      playerCounts: [2, 3, 4],
       availability: ModeAvailability.available,
     ),
     ModeDefinition(
@@ -38,14 +40,14 @@ class ModeRegistry {
       name: 'Classic',
       description: 'Exact finish · protected stacks · third-six penalty',
       playerCounts: [2, 3, 4],
-      availability: ModeAvailability.internalPreview,
+      availability: ModeAvailability.available,
     ),
     ModeDefinition(
       mode: MatchMode.quick,
       name: 'Quick',
       description: 'First to finish any two pawns · Classic movement rules',
       playerCounts: [2, 3, 4],
-      availability: ModeAvailability.internalPreview,
+      availability: ModeAvailability.available,
     ),
     ModeDefinition(
       mode: MatchMode.teamUp,
@@ -56,7 +58,7 @@ class ModeRegistry {
           'Protected departure loses remaining friends; equal arrival captures opponents. '
           'Six/capture/finish bonuses and the third-six penalty apply.',
       playerCounts: [4],
-      availability: ModeAvailability.internalPreview,
+      availability: ModeAvailability.available,
     ),
   ];
 
