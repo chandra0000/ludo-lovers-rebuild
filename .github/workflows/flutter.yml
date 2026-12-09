@@ -145,14 +145,15 @@ jobs:
         run: python3 tool/generate_branding.py --apply
       # Flutter generates the Android Gradle project above, so restore its
       # Gradle cache only after the wrapper files exist in the workspace.
-      - name: Cache Android Gradle dependencies
+      - name: Cache release-complete Android Gradle dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-release-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
+            gradle-release-${{ runner.os }}-
             gradle-${{ runner.os }}-
 
       - name: Build split profile APKs for physical-device profiling
