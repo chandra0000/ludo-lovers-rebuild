@@ -10,6 +10,8 @@ on:
       - .github/workflows/**
       - .github/scripts/verify_workflow_security.py
       - .github/scripts/test_verify_workflow_security.py
+      - .github/scripts/wait_for_artifact.py
+      - .github/scripts/test_wait_for_artifact.py
   push:
     branches: [main]
     paths:
@@ -17,6 +19,7 @@ on:
       - .github/workflows/**
       - .github/scripts/audit_pub_dependencies.py
       - .github/scripts/verify_workflow_security.py
+      - .github/scripts/wait_for_artifact.py
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
@@ -43,6 +46,7 @@ jobs:
         run: |
           python3 .github/scripts/test_audit_pub_dependencies.py
           python3 .github/scripts/test_verify_workflow_security.py
+          python3 -m unittest discover -s .github/scripts -p test_wait_for_artifact.py -v
       - name: Reject mutable workflow dependencies
         run: python3 .github/scripts/verify_workflow_security.py
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -66,6 +70,12 @@ jobs:
           path: security-artifacts/*.json
           if-no-files-found: error
           retention-days: 30
+      - name: Require the finalized archive to be downloadable
+        if: success()
+        env:
+          ARTIFACT_ID: ${{ steps.advisory-report.outputs.artifact-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/wait_for_artifact.py
       - name: Download the finalized advisory report by immutable artifact ID
         if: success()
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
