@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Normal APK process-death acceptance on a disposable emulator, no mock prefs."""
 import copy
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import subprocess
+import re
 import time
 import xml.etree.ElementTree as ET
 
@@ -114,8 +116,41 @@ def unchanged_match(before, after, count):
     return 'one-authorized-no-move-pass'
 
 
+def validate_launch_receipt(receipt):
+    if not re.search(r'^Status:\s*ok\s*$', receipt, re.MULTILINE):
+        raise RuntimeError('Android did not acknowledge activity launch; see launches.jsonl')
+    if not re.search(r'^Activity:\s*' + re.escape(PACKAGE)
+                     + r'/(?:' + re.escape(PACKAGE) + r')?\.MainActivity\s*$',
+                     receipt, re.MULTILINE):
+        raise RuntimeError('Android launched an unexpected activity; see launches.jsonl')
+
+
 def launch():
-    native.adb('shell', 'am', 'start', '-n', PACKAGE + '/.MainActivity')
+    # am start can exit zero even when ActivityManager rejects the intent.
+    # Wait for its bounded receipt and keep it before interpreting the UI.
+    receipt = native.adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    with (OUT / 'launches.jsonl').open('a') as log:
+        log.write(json.dumps({'receipt': receipt}) + '\n')
+    validate_launch_receipt(receipt)
+
+
+@contextmanager
+def startup_log():
+    # A tail captured after UIAutomator polls can lose the triggering startup
+    # event. Stream from before installation and retain evidence on every exit.
+    with (OUT / 'startup-logcat.txt').open('w') as log:
+        process = subprocess.Popen(['adb', '-s', native.SERIAL, 'logcat', '-v', 'threadtime'],
+                                   stdout=log, stderr=subprocess.STDOUT, text=True)
+        try:
+            yield
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
 
 
 def reach_home():
@@ -175,16 +210,22 @@ def main():
               'renderer': 'Flutter default; emulator SwANGLE', 'buildMode': 'normal debug APK',
               'cases': []}
     try:
-        native.adb('install', '-r', 'build/app/outputs/flutter-apk/app-debug.apk', timeout=60)
-        (OUT / 'device-properties.txt').write_text(native.adb('shell', 'getprop'))
-        for count in [2, 3]:
-            report['cases'].append(run_count(count))
+        with startup_log():
+            native.adb('install', '-r', 'build/app/outputs/flutter-apk/app-debug.apk', timeout=60)
+            (OUT / 'device-properties.txt').write_text(native.adb('shell', 'getprop'))
+            for count in [2, 3]:
+                report['cases'].append(run_count(count))
         report['status'] = 'passed'
     except Exception as error:
         report['error'] = repr(error)
         try:
             native.screenshot('process-recovery-failure')
-            (OUT / 'failure-ui.xml').write_text(native.adb('shell', 'uiautomator', 'dump', '/dev/tty'))
+            nodes = native.ui_nodes()
+            root = ET.Element('hierarchy')
+            for node in nodes:
+                ET.SubElement(root, 'node', node.attrib)
+            (OUT / 'failure-ui.xml').write_text(ET.tostring(root, encoding='unicode'))
+            (OUT / 'failure-activity.txt').write_text(native.adb('shell', 'dumpsys', 'activity', 'activities'))
         except Exception as diagnostic_error:
             report['diagnosticError'] = repr(diagnostic_error)
         raise

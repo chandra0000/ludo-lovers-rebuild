@@ -10,6 +10,8 @@ on:
       - .github/workflows/**
       - .github/scripts/verify_workflow_security.py
       - .github/scripts/test_verify_workflow_security.py
+      - .github/scripts/wait_for_artifact.py
+      - .github/scripts/test_wait_for_artifact.py
   push:
     branches: [main]
     paths:
@@ -17,6 +19,7 @@ on:
       - .github/workflows/**
       - .github/scripts/audit_pub_dependencies.py
       - .github/scripts/verify_workflow_security.py
+      - .github/scripts/wait_for_artifact.py
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
@@ -32,6 +35,9 @@ jobs:
   pub-advisories:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +46,7 @@ jobs:
         run: |
           python3 .github/scripts/test_audit_pub_dependencies.py
           python3 .github/scripts/test_verify_workflow_security.py
+          python3 -m unittest discover -s .github/scripts -p test_wait_for_artifact.py -v
       - name: Reject mutable workflow dependencies
         run: python3 .github/scripts/verify_workflow_security.py
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -55,6 +62,7 @@ jobs:
       - name: Query OSV advisories for the resolved graph
         run: python3 .github/scripts/audit_pub_dependencies.py dependency-graph.json --output security-artifacts/pub-advisories.json
       - name: Preserve advisory report even on failure
+        id: advisory-report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -62,11 +70,19 @@ jobs:
           path: security-artifacts/*.json
           if-no-files-found: error
           retention-days: 30
-      - name: Download uploaded advisory report using existing v4 reader
+      - name: Require the finalized archive to be downloadable
         if: success()
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        env:
+          ARTIFACT_ID: ${{ steps.advisory-report.outputs.artifact-id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/wait_for_artifact.py
+      - name: Download the finalized advisory report by immutable artifact ID
+        if: success()
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pub-security-report
+          artifact-ids: ${{ steps.advisory-report.outputs.artifact-id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
           path: artifact-roundtrip
       - name: Require byte-identical artifact round trip
         if: success()
