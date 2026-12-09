@@ -8,6 +8,7 @@ import '../../game/domain/player_color.dart';
 import '../../game/infrastructure/persistence/player_name_preferences.dart';
 import '../../game/infrastructure/persistence/saved_match_store.dart';
 import '../match/match_screen.dart';
+import '../help/local_play_guide_screen.dart';
 import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
 
@@ -304,6 +305,22 @@ class _HomeScreenState extends State<HomeScreen> {
                         onPressed: _openModeSelection,
                         icon: const Icon(Icons.dashboard_customize_outlined),
                         label: const Text('EXPLORE GAME MODES'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const Key('open_play_guide'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => LocalPlayGuideScreen(
+                              allowInternalModes: widget.allowInternalModes,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.help_outline),
+                        label: const Text('RULES & HELP'),
                       ),
                     ],
                   ),
