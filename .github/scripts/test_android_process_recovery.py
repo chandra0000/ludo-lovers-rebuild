@@ -1,12 +1,13 @@
 import copy
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import subprocess
 import tempfile
 from pathlib import Path
 
-from android_process_recovery import decode_preferences, require_disposable_emulator, unchanged_match, ready_nodes, find_action
+from android_process_recovery import (decode_preferences, require_disposable_emulator,
+    unchanged_match, ready_nodes, find_action, validate_launch_receipt, launch, startup_log)
 
 
 def snapshot(count=2, dice=6):
@@ -19,6 +20,41 @@ def snapshot(count=2, dice=6):
 
 
 class RecoveryContractTest(unittest.TestCase):
+    def test_activity_receipt_must_prove_the_intended_app_launched(self):
+        for activity in ['com.ludolovers.ludo_lovers/.MainActivity',
+                         'com.ludolovers.ludo_lovers/com.ludolovers.ludo_lovers.MainActivity']:
+            validate_launch_receipt('Status: ok\nActivity: ' + activity + '\nComplete\n')
+        for receipt in ['Error type 3\nActivity class does not exist',
+                        'Status: timeout\nActivity: com.ludolovers.ludo_lovers/.MainActivity',
+                        'Status: ok\nActivity: com.android.launcher/.Home',
+                        'prefix Status: ok\nActivity: com.ludolovers.ludo_lovers/.MainActivity']:
+            with self.subTest(receipt=receipt), self.assertRaises(RuntimeError):
+                validate_launch_receipt(receipt)
+
+    def test_rejected_launch_receipt_is_retained_before_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_native_qa.adb', return_value='Error type 3') as adb:
+                with self.assertRaises(RuntimeError):
+                    launch()
+                self.assertIn('Error type 3', (Path(folder) / 'launches.jsonl').read_text())
+                self.assertIn('-W', adb.call_args.args)
+
+    def test_startup_log_survives_test_failure_and_reaps_stuck_process(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.wait.side_effect = [subprocess.TimeoutExpired('adb', 3), 0]
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_process_recovery.subprocess.Popen', return_value=process):
+                with self.assertRaisesRegex(ValueError, 'original test failure'):
+                    with startup_log():
+                        raise ValueError('original test failure')
+                process.terminate.assert_called_once()
+                process.kill.assert_called_once()
+                self.assertEqual(process.wait.call_count, 2)
+                self.assertTrue((Path(folder) / 'startup-logcat.txt').exists())
+
     def test_match_readiness_does_not_open_an_overlay(self):
         import xml.etree.ElementTree as ET
         nodes = [ET.fromstring('<node text="Local Chat"/>')]
