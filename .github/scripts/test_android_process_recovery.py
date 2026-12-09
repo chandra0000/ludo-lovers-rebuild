@@ -1,13 +1,13 @@
 import copy
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import subprocess
 import tempfile
 from pathlib import Path
 
 from android_process_recovery import decode_preferences, require_disposable_emulator, unchanged_match, ready_nodes, find_action
-from android_process_recovery import launch, reach_home, PACKAGE
+from android_process_recovery import launch, reach_home, PACKAGE, validate_launch_receipt, startup_log
 
 
 def snapshot(count=2, dice=6):
@@ -20,6 +20,32 @@ def snapshot(count=2, dice=6):
 
 
 class RecoveryContractTest(unittest.TestCase):
+    def test_activity_receipt_must_prove_the_intended_app_launched(self):
+        for activity in ['com.ludolovers.ludo_lovers/.MainActivity',
+                         'com.ludolovers.ludo_lovers/com.ludolovers.ludo_lovers.MainActivity']:
+            validate_launch_receipt('Status: ok\nActivity: ' + activity + '\nComplete\n')
+        for receipt in ['Error type 3\nActivity class does not exist',
+                        'Status: timeout\nActivity: com.ludolovers.ludo_lovers/.MainActivity',
+                        'Status: ok\nActivity: com.android.launcher/.Home',
+                        'prefix Status: ok\nActivity: com.ludolovers.ludo_lovers/.MainActivity']:
+            with self.subTest(receipt=receipt), self.assertRaises(RuntimeError):
+                validate_launch_receipt(receipt)
+
+    def test_startup_log_survives_test_failure_and_reaps_stuck_process(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.wait.side_effect = [subprocess.TimeoutExpired('adb', 3), 0]
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_process_recovery.subprocess.Popen', return_value=process):
+                with self.assertRaisesRegex(ValueError, 'original test failure'):
+                    with startup_log():
+                        raise ValueError('original test failure')
+                process.terminate.assert_called_once()
+                process.kill.assert_called_once()
+                self.assertEqual(process.wait.call_count, 2)
+                self.assertTrue((Path(folder) / 'startup-logcat.txt').exists())
+
     def test_home_readiness_is_scoped_to_app_and_never_taps_launcher(self):
         import xml.etree.ElementTree as ET
         launcher = ET.fromstring('<node package="com.android.launcher3" text="SKIP PLAY NOW"/>')
@@ -33,12 +59,12 @@ class RecoveryContractTest(unittest.TestCase):
     def test_launch_output_is_retained_and_explicit_activity_error_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch('android_process_recovery.OUT', Path(folder)), \
-                    patch('android_native_qa.adb', side_effect=['Starting: Intent', 'Error type 3: Activity absent']):
+                    patch('android_native_qa.adb', side_effect=['Status: ok\nActivity: com.ludolovers.ludo_lovers/.MainActivity\n', 'Error type 3: Activity absent']):
                 launch()
-                with self.assertRaisesRegex(RuntimeError, 'rejected application launch'):
+                with self.assertRaisesRegex(RuntimeError, 'acknowledge activity launch'):
                     launch()
             entries = (Path(folder) / 'launches.jsonl').read_text()
-            self.assertIn('Starting: Intent', entries)
+            self.assertIn('Status: ok', entries)
             self.assertIn('Activity absent', entries)
 
     def test_match_readiness_does_not_open_an_overlay(self):
