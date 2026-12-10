@@ -9,11 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../test/support/local_mode_navigation.dart';
 import '../test/support/setup_navigation.dart';
 import '../test/support/wait_for_board_artwork.dart';
+import '../test/support/suite_semantics.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
 import 'support/gameplay_recording.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  late VoidCallback restoreSemantics;
+  setUpAll(() => restoreSemantics = enableSuiteSemantics(binding));
+  tearDownAll(() => restoreSemantics());
   if (const bool.fromEnvironment('LUDO_RECORD_GAMEPLAY')) {
     // Paint the real app while the driver attaches, rather than an empty test
     // surface. Normal release/default integration entrypoints are unchanged.
@@ -108,12 +112,8 @@ void main() {
   }
   testWidgets(
     'home to local match navigation survives repeated exits',
-    (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({
-        'onboarding_completed_v1': true,
-      });
+    (tester) async {
+      SharedPreferences.setMockInitialValues({'onboarding_completed_v1': true});
 
       await tester.pumpWidget(const LudoLoversApp());
       await tester.pump(const Duration(milliseconds: 1900));
@@ -129,22 +129,25 @@ void main() {
         if (cycle == 0) {
           await tester.tap(find.byKey(const Key('edit_player_names')));
           await tester.pumpAndSettle();
-          await tester
-              .ensureVisible(find.byKey(const Key('player_name_orange')));
+          await tester.ensureVisible(
+            find.byKey(const Key('player_name_orange')),
+          );
           await tester.enterText(
             find.byKey(const Key('player_name_orange')),
             'Élan',
           );
-          await tester
-              .ensureVisible(find.byKey(const Key('player_name_green')));
+          await tester.ensureVisible(
+            find.byKey(const Key('player_name_green')),
+          );
           await tester.enterText(
             find.byKey(const Key('player_name_green')),
             'Renée',
           );
           FocusManager.instance.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
-          await tester
-              .ensureVisible(find.byKey(const Key('edit_player_names')));
+          await tester.ensureVisible(
+            find.byKey(const Key('edit_player_names')),
+          );
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('edit_player_names')));
           await tester.pumpAndSettle();
