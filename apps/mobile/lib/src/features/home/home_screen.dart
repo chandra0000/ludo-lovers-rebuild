@@ -284,16 +284,36 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _modeChoices(bool stacked) {
     final tiles = [
-      _modeTile('Classic', Icons.public_rounded, const Color(0xFFA5E651),
-          mode: MatchMode.classic),
-      _modeTile('Quick', Icons.bolt_rounded, const Color(0xFFFF72B8),
-          mode: MatchMode.quick),
-      _modeTile('Team Up', Icons.groups_rounded, const Color(0xFFC0B6FF),
-          mode: MatchMode.teamUp),
-      _modeTile('VS Computer', Icons.smart_toy_rounded, const Color(0xFF72D9FC),
-          computer: true),
-      _modeTile('Local', Icons.devices_rounded, const Color(0xFFFFD36B),
-          mode: MatchMode.classic),
+      _modeTile(
+        'Classic',
+        Icons.public_rounded,
+        const Color(0xFFA5E651),
+        mode: MatchMode.classic,
+      ),
+      _modeTile(
+        'Quick',
+        Icons.bolt_rounded,
+        const Color(0xFFFF72B8),
+        mode: MatchMode.quick,
+      ),
+      _modeTile(
+        'Team Up',
+        Icons.groups_rounded,
+        const Color(0xFFC0B6FF),
+        mode: MatchMode.teamUp,
+      ),
+      _modeTile(
+        'VS Computer',
+        Icons.smart_toy_rounded,
+        const Color(0xFF72D9FC),
+        computer: true,
+      ),
+      _modeTile(
+        'Local',
+        Icons.devices_rounded,
+        const Color(0xFFFFD36B),
+        mode: MatchMode.classic,
+      ),
     ];
     if (stacked) {
       return Column(
@@ -301,9 +321,10 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           for (var index = 0; index < tiles.length; index++)
             Padding(
-                padding:
-                    EdgeInsets.only(bottom: index == tiles.length - 1 ? 0 : 10),
-                child: tiles[index]),
+              padding:
+                  EdgeInsets.only(bottom: index == tiles.length - 1 ? 0 : 10),
+              child: tiles[index],
+            ),
         ],
       );
     }
