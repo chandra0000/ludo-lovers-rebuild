@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from android_process_recovery import (decode_preferences, require_disposable_emulator,
-    unchanged_match, ready_nodes, find_action, validate_launch_receipt, launch, startup_log)
+from android_process_recovery import decode_preferences, require_disposable_emulator, unchanged_match, ready_nodes, find_action
+from android_process_recovery import launch, reach_home, PACKAGE, validate_launch_receipt, startup_log
 
 
 def snapshot(count=2, dice=6):
@@ -31,15 +31,6 @@ class RecoveryContractTest(unittest.TestCase):
             with self.subTest(receipt=receipt), self.assertRaises(RuntimeError):
                 validate_launch_receipt(receipt)
 
-    def test_rejected_launch_receipt_is_retained_before_failure(self):
-        with tempfile.TemporaryDirectory() as folder:
-            with patch('android_process_recovery.OUT', Path(folder)), \
-                    patch('android_native_qa.adb', return_value='Error type 3') as adb:
-                with self.assertRaises(RuntimeError):
-                    launch()
-                self.assertIn('Error type 3', (Path(folder) / 'launches.jsonl').read_text())
-                self.assertIn('-W', adb.call_args.args)
-
     def test_startup_log_survives_test_failure_and_reaps_stuck_process(self):
         process = Mock()
         process.poll.return_value = None
@@ -54,6 +45,27 @@ class RecoveryContractTest(unittest.TestCase):
                 process.kill.assert_called_once()
                 self.assertEqual(process.wait.call_count, 2)
                 self.assertTrue((Path(folder) / 'startup-logcat.txt').exists())
+
+    def test_home_readiness_is_scoped_to_app_and_never_taps_launcher(self):
+        import xml.etree.ElementTree as ET
+        launcher = ET.fromstring('<node package="com.android.launcher3" text="SKIP PLAY NOW"/>')
+        home = ET.fromstring(f'<node package="{PACKAGE}" text="PLAY NOW"/>')
+        with patch('android_process_recovery.ready_nodes', side_effect=[[launcher], [home]]), \
+                patch('android_process_recovery.time.sleep'), \
+                patch('android_native_qa.tap_label') as tap:
+            reach_home()
+            tap.assert_not_called()
+
+    def test_launch_output_is_retained_and_explicit_activity_error_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_native_qa.adb', side_effect=['Status: ok\nActivity: com.ludolovers.ludo_lovers/.MainActivity\n', 'Error type 3: Activity absent']):
+                launch()
+                with self.assertRaisesRegex(RuntimeError, 'acknowledge activity launch'):
+                    launch()
+            entries = (Path(folder) / 'launches.jsonl').read_text()
+            self.assertIn('Status: ok', entries)
+            self.assertIn('Activity absent', entries)
 
     def test_match_readiness_does_not_open_an_overlay(self):
         import xml.etree.ElementTree as ET

@@ -157,9 +157,11 @@ def reach_home():
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         nodes = ready_nodes()
-        if any('PLAY NOW' in (n.get('text', '') + n.get('content-desc', '')) for n in nodes):
+        if any(n.get('package') == PACKAGE and
+               'PLAY NOW' in (n.get('text', '') + n.get('content-desc', '')) for n in nodes):
             return
-        native.tap_label('SKIP', nodes)
+        # Current production startup navigates directly to Home. Do not send
+        # legacy SKIP taps into an unrelated Android/launcher window.
         time.sleep(.2)
     raise TimeoutError('Normal startup did not reach home')
 
@@ -209,6 +211,9 @@ def main():
     report = {'status': 'failed', 'fixture': 'none: production randomness/native preferences',
               'renderer': 'Flutter default; emulator SwANGLE', 'buildMode': 'normal debug APK',
               'cases': []}
+    live_log = (OUT / 'live-logcat.txt').open('w')
+    logger = subprocess.Popen(['adb', '-s', native.SERIAL, 'logcat', '-v', 'threadtime'],
+                              stdout=live_log, stderr=subprocess.STDOUT)
     try:
         with startup_log():
             native.adb('install', '-r', 'build/app/outputs/flutter-apk/app-debug.apk', timeout=60)
@@ -230,6 +235,13 @@ def main():
             report['diagnosticError'] = repr(diagnostic_error)
         raise
     finally:
+        logger.terminate()
+        try:
+            logger.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            logger.kill()
+            logger.wait(timeout=5)
+        live_log.close()
         (OUT / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False))
         try:
             (OUT / 'logcat.txt').write_text(native.adb('logcat', '-d', '-t', '2500'))
