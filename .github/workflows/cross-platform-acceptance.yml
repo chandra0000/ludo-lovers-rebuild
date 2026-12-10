@@ -8,12 +8,14 @@ on:
       - ".github/workflows/cross-platform-acceptance.yml"
       - ".github/scripts/ios_simulator_integration.sh"
       - ".github/scripts/ios_simulator_integration.py"
+      - ".github/scripts/test_ios_simulator_integration.py"
   pull_request:
     paths:
       - "apps/mobile/**"
       - ".github/workflows/cross-platform-acceptance.yml"
       - ".github/scripts/ios_simulator_integration.sh"
       - ".github/scripts/ios_simulator_integration.py"
+      - ".github/scripts/test_ios_simulator_integration.py"
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +33,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test bounded QA orchestration
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: '3.35.7'

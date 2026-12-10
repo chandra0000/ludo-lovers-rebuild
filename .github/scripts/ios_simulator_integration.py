@@ -2,6 +2,7 @@
 """Bound build/install/launch/attach separately; never silently wait after Xcode."""
 import json
 import os
+import re
 from pathlib import Path
 import plistlib
 import socket
@@ -15,8 +16,20 @@ DIAGNOSTICS = Path('../../simulator-diagnostics')
 
 def run(stage, args, seconds, capture=False, env=None):
     print(f'IOS STAGE: {stage}', flush=True)
-    return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
-                          stdout=subprocess.PIPE if capture else None).stdout
+    started = time.monotonic()
+    outcome = 'success'
+    try:
+        return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
+                              stdout=subprocess.PIPE if capture else None).stdout
+    except (subprocess.SubprocessError, OSError):
+        outcome = 'failure'
+        raise
+    finally:
+        DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
+        with (DIAGNOSTICS / 'stages.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(stage=stage, outcome=outcome,
+                elapsedSeconds=round(time.monotonic() - started, 3),
+                deadlineSeconds=seconds)) + '\n')
 
 
 def vm_ready(uri):
@@ -27,6 +40,34 @@ def vm_ready(uri):
         return False
 
 
+def capture_launch_failure(device_id, port, error):
+    """Best-effort diagnostics never replace the original failed acceptance."""
+    record = {'errorType': type(error).__name__, 'error': str(error),
+              'simulator': device_id, 'requestedVmPort': port, 'commands': []}
+    commands = []
+    if device_id and re.fullmatch(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', device_id):
+        image = DIAGNOSTICS / ('failed-launch-' + device_id + '.png')
+        commands.extend([
+            ['xcrun', 'simctl', 'io', device_id, 'screenshot', str(image)],
+            ['xcrun', 'simctl', 'spawn', device_id, 'launchctl', 'list'],
+        ])
+        if isinstance(port, int) and 0 < port <= 65535:
+            commands.append(['lsof', '-nP', '-iTCP:' + str(port), '-sTCP:LISTEN'])
+    for command in commands:
+        try:
+            result = subprocess.run(command, timeout=10, capture_output=True,
+                                    text=True, errors='replace', check=False)
+            record['commands'].append(dict(command=command, code=result.returncode,
+                stdout=result.stdout[:65536], stderr=result.stderr[:65536],
+                truncated=len(result.stdout) > 65536 or len(result.stderr) > 65536))
+        except (OSError, subprocess.SubprocessError) as diagnostic_error:
+            record['commands'].append(dict(command=command, error=str(diagnostic_error)))
+    try:
+        (DIAGNOSTICS / 'launch-failure.json').write_text(json.dumps(record, indent=2))
+    except OSError as diagnostic_error:
+        print(f'Failure diagnostic write failed: {diagnostic_error}', flush=True)
+
+
 def main():
     DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
     device_id = None
@@ -34,7 +75,12 @@ def main():
     log = None
     unified = None
     unified_log = None
+    port = None
     try:
+        # Compile before booting an idle simulator competing with Xcode.
+        # Keep the original build deadline; stage timings retain failures.
+        run('build integration app', ['flutter', 'build', 'ios', '--simulator', '--debug', '--no-codesign', '--no-pub',
+            '--target=integration_test/app_navigation_test.dart', '--dart-define=LUDO_ENABLE_UNRELEASED_MODES=true'], 300)
         devices = json.loads(run('discover runtimes', ['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], 30, True))['devices']
         types = json.loads(run('discover device types', ['xcrun', 'simctl', 'list', 'devicetypes', '-j'], 30, True))['devicetypes']
         type_ids = {item['name']: item['identifier'] for item in types}
@@ -52,8 +98,6 @@ def main():
         print(f'Selected {template["name"]}, {runtime}, {device_id}', flush=True)
         run('boot', ['xcrun', 'simctl', 'boot', device_id], 30)
         run('boot readiness', ['xcrun', 'simctl', 'bootstatus', device_id, '-b'], 180)
-        run('build integration app', ['flutter', 'build', 'ios', '--simulator', '--debug', '--no-codesign', '--no-pub',
-            '--target=integration_test/app_navigation_test.dart', '--dart-define=LUDO_ENABLE_UNRELEASED_MODES=true'], 300)
         app = Path('build/ios/iphonesimulator/Runner.app').resolve()
         with (app / 'Info.plist').open('rb') as stream:
             bundle_id = plistlib.load(stream)['CFBundleIdentifier']
@@ -100,6 +144,9 @@ def main():
             env={**os.environ, 'VM_SERVICE_URL': uri})
         run('verify native PNGs', ['python3', 'tool/verify_responsive_screenshots.py',
             '--native-directory', 'test-artifacts/native'], 30)
+    except Exception as error:
+        capture_launch_failure(device_id, port, error)
+        raise
     finally:
         if unified is not None and unified.poll() is None:
             unified.terminate()
