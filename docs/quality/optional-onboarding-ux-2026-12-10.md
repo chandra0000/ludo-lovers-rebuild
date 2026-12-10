@@ -71,6 +71,10 @@ Because the old tutorial had no lobby entry, baseline tutorial captures explicit
 push the existing widget from the test harness; they do not prove an old live route.
 The new interaction suite uses the real lobby button, separately from the capture
 harness, and proves return to the same Home state and preservation of stored data.
+The existing installed navigation harness now opens that same button, captures
+`native-quick-start-guide`, visits Next/Back/Skip, then continues its original
+match-entry cycles. Original native deadlines and required screenshots remain;
+new installed results must pass before they are called verified.
 
 - Normal: `ux-after-home-{width}x{height}.png` and
   `ux-after-guide-{step}-{width}x{height}.png`.
