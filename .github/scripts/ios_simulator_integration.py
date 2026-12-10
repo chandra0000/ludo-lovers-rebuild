@@ -40,6 +40,16 @@ def vm_ready(uri):
         return False
 
 
+def install_app(device_id, app):
+    # A booted SpringBoard does not prove the installation service responds.
+    # Require one successful service query; never retry or extend installation.
+    inventory = run('installation service readiness',
+                    ['xcrun', 'simctl', 'listapps', device_id], 30, True)
+    if not inventory or not inventory.strip():
+        raise RuntimeError('Installation service returned an empty app inventory')
+    run('install', ['xcrun', 'simctl', 'install', device_id, str(app)], 90)
+
+
 def capture_launch_failure(device_id, port, error):
     """Best-effort diagnostics never replace the original failed acceptance."""
     record = {'errorType': type(error).__name__, 'error': str(error),
@@ -50,6 +60,10 @@ def capture_launch_failure(device_id, port, error):
         commands.extend([
             ['xcrun', 'simctl', 'io', device_id, 'screenshot', str(image)],
             ['xcrun', 'simctl', 'spawn', device_id, 'launchctl', 'list'],
+            ['xcrun', 'simctl', 'spawn', device_id, 'log', 'show',
+             '--last', '3m', '--style', 'compact', '--predicate',
+             'process == "installd" OR process == "installcoordinationd" '
+             'OR process == "mobile_installation_proxy"'],
         ])
         if isinstance(port, int) and 0 < port <= 65535:
             commands.append(['lsof', '-nP', '-iTCP:' + str(port), '-sTCP:LISTEN'])
@@ -101,7 +115,7 @@ def main():
         app = Path('build/ios/iphonesimulator/Runner.app').resolve()
         with (app / 'Info.plist').open('rb') as stream:
             bundle_id = plistlib.load(stream)['CFBundleIdentifier']
-        run('install', ['xcrun', 'simctl', 'install', device_id, str(app)], 90)
+        install_app(device_id, app)
         # Flutter's engine publishes the VM-service URI through Apple's unified
         # logging on modern iOS, not necessarily the simctl console stdout pipe.
         # Match the SDK log reader's channel and start it before launching Runner.
