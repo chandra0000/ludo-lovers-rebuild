@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/app.dart';
 import 'package:ludo_lovers/src/features/home/home_screen.dart';
@@ -49,7 +50,7 @@ void main() {
     Size(393, 873),
     Size(430, 932),
   ]) {
-    for (final scale in [1.0, 2.0]) {
+    for (final scale in [1.0, 1.3, 1.5, 2.0]) {
       testWidgets('guide safe navigation at $size and ${scale * 100}% text',
           (tester) async {
         SharedPreferences.setMockInitialValues({});
@@ -63,6 +64,30 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await launch(tester);
         expect(find.byType(OnboardingScreen), findsNothing);
+        final play =
+            tester.renderObject<RenderParagraph>(find.text('PLAY NOW'));
+        final layout = TextPainter(
+          text: play.text,
+          textDirection: play.textDirection,
+          textScaler: play.textScaler,
+        )..layout(maxWidth: play.size.width);
+        expect(layout.computeLineMetrics(), hasLength(1));
+        layout.dispose();
+        expect(
+          tester.getRect(find.byKey(const Key('open_game_setup'))).bottom,
+          lessThanOrEqualTo(size.height - 34),
+        );
+        final brand =
+            tester.renderObject<RenderParagraph>(find.text('LUDO LOVERS'));
+        for (final word in ['LUDO', 'LOVERS']) {
+          final painter = TextPainter(
+            text: TextSpan(text: word, style: brand.text.style),
+            textDirection: brand.textDirection,
+            textScaler: brand.textScaler,
+          )..layout();
+          expect(painter.width, lessThanOrEqualTo(brand.size.width));
+          painter.dispose();
+        }
         if (scale == 2) {
           await captureArtifact(
             tester,

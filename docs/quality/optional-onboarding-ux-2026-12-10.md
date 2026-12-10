@@ -2,12 +2,16 @@
 
 ## Source and decisions
 
-Base: main `784b0a365bbdc24eea762b46ee8f07ac22b3c675`, Flutter3.35.7/Dart3.9.2.
+Base: main `784b0a365bbdc24eea762b46ee8f07ac22b3c675`, Flutter 3.35.7 / Dart 3.9.2.
 The current startup implementation and `first launch goes straight from splash to
 Play Now` regression are authoritative: retain direct-to-lobby startup. Older
 branding notes describing automatic first-run onboarding are historical; this
 increment makes the existing tutorial optional and replayable, not mandatory.
 No splash delay, account requirement or mode-availability change is introduced.
+The lobby header uses the full width at enlarged text sizes; mode cards stack
+before their labels can split mid-word. Play Now uses the approved Nunito800
+18sp starting size, retains its56dp minimum height and stays above the fold.
+No system font scale is capped.
 
 The existing royal match design, approved board/logo, profile composition,
 MatchSession, rules, geometry, saves and AI remain unchanged. This branch does not
@@ -16,7 +20,7 @@ quick guide and that reference should remain when the independent work is integr
 
 ## Research before implementation
 
-Retrieved from official sources on10December2026:
+Retrieved from official sources on 10 December 2026:
 
 - [Apple onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding),
   including the [published documentation data](https://developer.apple.com/tutorials/data/design/human-interface-guidelines/onboarding.json):
@@ -24,7 +28,7 @@ Retrieved from official sources on10December2026:
 - [Android navigation principles](https://developer.android.com/guide/navigation/principles):
   retain a consistent start destination and predictable Back navigation.
 - [Flutter accessibility](https://docs.flutter.dev/ui/accessibility-and-internationalization/accessibility):
-  minimum48-pixel targets, suggested4.5:1 contrast, meaningful labels and usable large text.
+  minimum 48-pixel targets, suggested4.5:1 contrast, meaningful labels and usable large text.
 
 The attempted Material3 navigation-overview URL returned404; it is not used as
 supporting evidence. These sources guide this design, not certification of the
@@ -83,7 +87,7 @@ new installed results must pass before they are called verified.
 - Baseline local evidence uses the corresponding `ux-before-*` names.
 
 Sizes:320×640,360×800,393×873,430×932. The enlarged interaction matrix applies
-200% system text with44px top/34px bottom safe areas. Real-font screenshots were
+100%,130%,150% and200% system text with 44px top / 34px bottom safe areas. Real-font screenshots were
 inspected at standard and compact/enlarged sizes. Existing CI screenshot uploads
 include the new `test-artifacts/acceptance/ux-*.png` files automatically.
 
@@ -103,7 +107,7 @@ switch the app to older or simulated UI.
 
 ## Validation and remaining gates
 
-The18 focused tests pass: the eight viewport/text-scale cases, replay/back/setup
+The 26 focused tests cover 16 viewport/text-scale cases, replay/back/setup
 and saved-data preservation, labeled48dp targets, rejected/thrown writes, duplicate
 taps/disposal, reduced motion/slow-write exit, repeated guide-route activation, and four capture cases. The complete
 suite and fresh hosted build/installed checks are recorded in the PR handoff;
