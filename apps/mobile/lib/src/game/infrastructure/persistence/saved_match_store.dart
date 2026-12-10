@@ -17,8 +17,12 @@ class SavedMatchStore {
 
   Future<SavedMatch?> load() async {
     final preferences = await SharedPreferences.getInstance();
-    final encoded = preferences.getString(_storageKey);
+    final encoded = preferences.get(_storageKey);
     if (encoded == null) return null;
+    if (encoded is! String) {
+      await preferences.remove(_storageKey);
+      return null;
+    }
     try {
       return SavedMatch.decode(encoded);
     } on FormatException {

@@ -12,8 +12,12 @@ class PlayerNamePreferences {
 
   Future<Map<PlayerColor, String>> load() async {
     final preferences = await SharedPreferences.getInstance();
-    final encoded = preferences.getString(storageKey);
+    final encoded = preferences.get(storageKey);
     if (encoded == null) return {};
+    if (encoded is! String) {
+      await preferences.remove(storageKey);
+      return {};
+    }
     try {
       final value = jsonDecode(encoded);
       if (value is! Map<String, dynamic>) {
