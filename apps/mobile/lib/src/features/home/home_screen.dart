@@ -8,6 +8,8 @@ import '../../game/domain/player_color.dart';
 import '../../game/infrastructure/persistence/player_name_preferences.dart';
 import '../../game/infrastructure/persistence/saved_match_store.dart';
 import '../match/match_screen.dart';
+import '../match/royal_backdrop.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
 
@@ -28,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final SavedMatchStore _savedMatchStore = const SavedMatchStore();
   SavedMatch? _savedMatch;
   String? _playerName;
+  bool _openingQuickStart = false;
   bool get _canResumeSaved =>
       _savedMatch != null &&
       ModeRegistry.canPlay(
@@ -66,18 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       backgroundColor: _background,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF17110A),
-              Color(0xFF080808),
-              Color(0xFF030303),
-            ],
-          ),
-        ),
+      body: RoyalBackdrop(
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -243,6 +235,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const Key('open_onboarding_guide'),
+                          onPressed: _openQuickStart,
+                          icon: const Icon(Icons.help_outline_rounded),
+                          label: const Text(
+                            'Quick start guide',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 20),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,6 +319,21 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _openQuickStart() async {
+    if (_openingQuickStart) return;
+    _openingQuickStart = true;
+    try {
+      final navigator = Navigator.of(context);
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => OnboardingScreen(onComplete: () => navigator.pop()),
+        ),
+      );
+    } finally {
+      _openingQuickStart = false;
+    }
   }
 
   Future<void> _openModeSelection() async {

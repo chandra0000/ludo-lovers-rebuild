@@ -61,3 +61,9 @@ smaller social icons and richer static backdrop. The board and engine remain unc
 See [the 5 December repository review](quality/repository-resumption-review-2026-12-05.md)
 for the verified main versus open implementation stack, compact acceptance defect,
 upstream rule-default reconciliation, native video evidence and remaining release gates.
+
+## Optional quick-start navigation
+
+See [the researched onboarding and lobby increment](quality/optional-onboarding-ux-2026-12-10.md)
+for direct-to-lobby startup preservation, replayable guidance, large-text captures,
+storage-error recovery, source references and remaining acceptance gates.
