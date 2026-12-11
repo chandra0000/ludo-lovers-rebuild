@@ -107,7 +107,7 @@ class IosLaunchReceiptChecks(unittest.TestCase):
                 self.assertIn(self.device, args)
                 self.assertIn('--vm-service-port=43210', args)
                 self.assertIn('--disable-service-auth-codes', args)
-                self.assertLessEqual(run.call_args.args[2], 30)
+                self.assertLessEqual(run.call_args.args[2], 60)
                 self.assertTrue(run.call_args.kwargs['capture_stderr'])
                 self.assertEqual(uri, 'http://127.0.0.1:43210/')
                 self.assertEqual(probe.call_count, 1)
@@ -115,6 +115,38 @@ class IosLaunchReceiptChecks(unittest.TestCase):
                 self.assertEqual(receipt['processId'], 12345)
                 self.assertEqual(receipt['combinedDeadlineSeconds'], 60)
                 stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['outcome'], 'success')
+
+    def test_valid_slow_native_launch_can_use_the_existing_shared_budget(self):
+        clock = [0.0]
+        budgets = []
+
+        def launch(stage, args, seconds, **kwargs):
+            budgets.append(seconds)
+            if seconds < 40:
+                clock[0] += seconds
+                raise subprocess.TimeoutExpired(args, seconds, output='native startup pending')
+            clock[0] += 40
+            return self.bundle + ': 12345\n'
+
+        def ready(uri, timeout):
+            clock[0] += min(1, timeout)
+            return True
+
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', side_effect=launch), \
+                    patch.object(qa.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch.object(qa, 'vm_ready', side_effect=ready):
+                uri = qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertEqual(uri, 'http://127.0.0.1:43210/')
+                self.assertEqual(len(budgets), 1)
+                self.assertGreaterEqual(budgets[0], 40)
+                self.assertLessEqual(budgets[0], 60)
+                self.assertEqual(clock[0], 41)
+                stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['deadlineSeconds'], 20)
+                self.assertEqual(stage['combinedLaunchDeadlineSeconds'], 60)
                 self.assertEqual(stage['outcome'], 'success')
 
     def test_native_launch_time_is_deducted_from_original_sixty_seconds(self):
