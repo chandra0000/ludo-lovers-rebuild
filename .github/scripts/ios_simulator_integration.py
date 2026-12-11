@@ -61,7 +61,7 @@ def launch_and_wait_for_vm(device_id, bundle_id, port):
             '--verify-entry-points', f'--vm-service-port={port}',
             '--disable-service-auth-codes', '--disable-vm-service-publication']
     try:
-        native_budget = min(30, deadline - time.monotonic())
+        native_budget = deadline - time.monotonic()
         if native_budget <= 0:
             raise TimeoutError('Combined60s launch budget expired before native launch')
         output = run('native launch command', args, native_budget,
