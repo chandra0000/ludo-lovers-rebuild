@@ -14,13 +14,14 @@ import urllib.request
 DIAGNOSTICS = Path('../../simulator-diagnostics')
 
 
-def run(stage, args, seconds, capture=False, env=None):
+def run(stage, args, seconds, capture=False, env=None, capture_stderr=False):
     print(f'IOS STAGE: {stage}', flush=True)
     started = time.monotonic()
     outcome = 'success'
     try:
         return subprocess.run(args, check=True, timeout=seconds, text=True, env=env,
-                              stdout=subprocess.PIPE if capture else None).stdout
+                              stdout=subprocess.PIPE if capture else None,
+                              stderr=subprocess.STDOUT if capture_stderr else None).stdout
     except (subprocess.SubprocessError, OSError):
         outcome = 'failure'
         raise
@@ -32,12 +33,76 @@ def run(stage, args, seconds, capture=False, env=None):
                 deadlineSeconds=seconds)) + '\n')
 
 
-def vm_ready(uri):
+def vm_ready(uri, timeout=1):
     try:
-        with urllib.request.urlopen(uri + 'getVM', timeout=1) as response:
+        with urllib.request.urlopen(uri + 'getVM', timeout=timeout) as response:
             return json.load(response).get('result', {}).get('type') == 'VM'
     except (OSError, ValueError, urllib.error.URLError):
         return False
+
+
+def parse_launch_pid(output, bundle_id):
+    receipts = [re.fullmatch(re.escape(bundle_id) + r':\s*([0-9]+)', line.strip())
+                for line in output.splitlines()]
+    pids = [int(match.group(1)) for match in receipts if match]
+    if len(pids) != 1 or not 0 < pids[0] <= 2147483647:
+        raise RuntimeError('No unique positive app PID receipt; see integration-console.txt')
+    return pids[0]
+
+
+def launch_and_wait_for_vm(device_id, bundle_id, port):
+    """One native launch; its receipt and VM must fit the original combined60s."""
+    started = time.monotonic()
+    deadline = started + 60
+    DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
+    console_path = DIAGNOSTICS / 'integration-console.txt'
+    args = ['xcrun', 'simctl', 'launch', '--terminate-running-process',
+            device_id, bundle_id, '--enable-dart-profiling', '--enable-checked-mode',
+            '--verify-entry-points', f'--vm-service-port={port}',
+            '--disable-service-auth-codes', '--disable-vm-service-publication']
+    try:
+        native_budget = min(30, deadline - time.monotonic())
+        if native_budget <= 0:
+            raise TimeoutError('Combined60s launch budget expired before native launch')
+        output = run('native launch command', args, native_budget,
+                     capture=True, capture_stderr=True)
+    except (OSError, subprocess.SubprocessError) as error:
+        output = getattr(error, 'output', None) or ''
+        if isinstance(output, bytes):
+            output = output.decode(errors='replace')
+        try:
+            console_path.write_text(output[:65536])
+        except OSError as diagnostic_error:
+            print(f'Launch diagnostic write failed: {diagnostic_error}', flush=True)
+        raise
+    console_path.write_text(output[:65536])
+    pid = parse_launch_pid(output, bundle_id)
+    (DIAGNOSTICS / 'launch-receipt.json').write_text(json.dumps({
+        'simulator': device_id, 'bundleId': bundle_id, 'processId': pid,
+        'elapsedSeconds': round(time.monotonic() - started, 3),
+        'combinedDeadlineSeconds': 60,
+    }, indent=2))
+    uri = f'http://127.0.0.1:{port}/'
+    vm_started = time.monotonic()
+    remaining = max(0, deadline - vm_started)
+    outcome = 'failure'
+    print('IOS STAGE: VM readiness after native launch receipt', flush=True)
+    try:
+        while time.monotonic() < deadline:
+            budget = deadline - time.monotonic()
+            if budget <= 0:
+                break
+            if vm_ready(uri, timeout=min(1, budget)):
+                outcome = 'success'
+                return uri
+            time.sleep(min(.1, max(0, deadline - time.monotonic())))
+        raise TimeoutError('No VM service within combined60s launch budget; '
+                           'see launch-receipt.json and integration-unified.txt')
+    finally:
+        with (DIAGNOSTICS / 'stages.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(stage='VM readiness', outcome=outcome,
+                elapsedSeconds=round(time.monotonic() - vm_started, 3),
+                deadlineSeconds=remaining, combinedLaunchDeadlineSeconds=60)) + '\n')
 
 
 def capture_launch_failure(device_id, port, error):
@@ -71,8 +136,6 @@ def capture_launch_failure(device_id, port, error):
 def main():
     DIAGNOSTICS.mkdir(parents=True, exist_ok=True)
     device_id = None
-    console = None
-    log = None
     unified = None
     unified_log = None
     port = None
@@ -117,25 +180,7 @@ def main():
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        uri = f'http://127.0.0.1:{port}/'
-        print('IOS STAGE: launch with captured console', flush=True)
-        log_path = DIAGNOSTICS / 'integration-console.txt'
-        log = log_path.open('w')
-        console = subprocess.Popen(['xcrun', 'simctl', 'launch', '--console', '--terminate-running-process',
-            device_id, bundle_id, '--enable-dart-profiling', '--enable-checked-mode', '--verify-entry-points',
-            f'--vm-service-port={port}', '--disable-service-auth-codes', '--disable-vm-service-publication'],
-            stdout=log, stderr=subprocess.STDOUT, text=True)
-        deadline = time.monotonic() + 60
-        ready = False
-        while time.monotonic() < deadline:
-            ready = vm_ready(uri)
-            if ready:
-                break
-            if console.poll() is not None:
-                raise RuntimeError('Simulator launch exited before VM service; see integration-console.txt')
-            time.sleep(.1)
-        if not ready:
-            raise TimeoutError('No VM service within 60s; see integration-console.txt and integration-unified.txt')
+        uri = launch_and_wait_for_vm(device_id, bundle_id, port)
         # VM readiness is already proven. Invoke the existing integration host
         # directly, avoiding redundant Flutter device discovery and DDS startup.
         # Keep the original deadline, screenshot checks and simulator cleanup.
@@ -157,15 +202,6 @@ def main():
                 unified.wait(timeout=5)
         if unified_log is not None:
             unified_log.close()
-        if console is not None and console.poll() is None:
-            console.terminate()
-            try:
-                console.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                console.kill()
-                console.wait(timeout=5)
-        if log is not None:
-            log.close()
         if device_id:
             for action in ['shutdown', 'delete']:
                 try:
