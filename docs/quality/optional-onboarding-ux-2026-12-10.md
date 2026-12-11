@@ -122,3 +122,26 @@ Dependencies, native branding, match UI, engine and mode gates are untouched.
 Owner visual approval, physical TalkBack/VoiceOver, physical-device performance,
 localization and store readiness remain separate. No production-ready or9/10
 claim follows from widget tests or this incremental visual improvement.
+
+## Forward integration and installed-stage diagnostics — 11 December
+
+PR133 merged into main as664737ae31247922e138b397ba7dbc255dbf86cb after all five
+exact-head checks passed. Its actual merge treee77c59911f0305680f706a4e0d687eb95b463259
+matches the preflight/reviewed tree. This forward integration retains that
+confirmation/accessibility fix alongside all130 guide/lobby improvements.
+No approved asset, geometry, rule, save or mode behavior changes.
+
+Issue131 remains unresolved. Add LUDO_MODE_STAGE JSON lines to the existing shared
+installed/widget navigation scenario: mode/player-count identity, phase start,
+completion/failure, monotonic elapsed time and operation duration. Trace taps,
+board readiness, initial storage read, screenshots and restart confirmation.
+Messages contain fixed QA case/action identifiers, not display names or saved
+snapshots. A failed phase is rethrown; tracing does not skip assertions or continue
+after a failed capture. No waits, retries, timeouts, scenarios or required PNGs
+are added/removed. The new regression verifies a failed capture is logged and
+prevents a later roll. Future failures can be correlated with these stage lines
+without assuming an app or infrastructure root cause.
+
+The resulting integrated revision requires fresh local and hosted checks. Earlier
+passes/failures remain historical evidence; no current131 fix is claimed merely
+from adding diagnostics or merging another validated feature.

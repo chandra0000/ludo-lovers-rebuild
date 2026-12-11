@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ludo_lovers/src/app.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,19 +15,50 @@ import 'wait_for_board_artwork.dart';
 Future<void> verifyLocalModeNavigation(
   WidgetTester tester, {
   Future<void> Function(String)? capture,
+  void Function(String)? trace,
 }) async {
+  final clock = Stopwatch()..start();
+  var scenario = 'lobby';
+  void mark(String phase, String outcome, {int? durationMs}) {
+    final line = 'LUDO_MODE_STAGE ${jsonEncode({
+          'scenario': scenario,
+          'phase': phase,
+          'outcome': outcome,
+          'elapsedMs': clock.elapsedMilliseconds,
+          if (durationMs != null) 'durationMs': durationMs,
+        })}';
+    if (trace == null) {
+      debugPrintSynchronously(line);
+    } else {
+      trace(line);
+    }
+  }
+
+  Future<T> stage<T>(String phase, Future<T> Function() action) async {
+    final started = clock.elapsedMilliseconds;
+    mark(phase, 'begin');
+    try {
+      final result = await action();
+      mark(phase, 'complete', durationMs: clock.elapsedMilliseconds - started);
+      return result;
+    } catch (_) {
+      mark(phase, 'failed', durationMs: clock.elapsedMilliseconds - started);
+      rethrow;
+    }
+  }
+
   Future<void> settled() => tester.pumpAndSettle(
         const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate,
         const Duration(seconds: 10),
       );
-  Future<void> tap(Key key) async {
-    final target = find.byKey(key);
-    await tester.ensureVisible(target);
-    await tester.tap(target);
-    await settled();
-    expect(tester.takeException(), isNull);
-  }
+  Future<void> tap(Key key) => stage('tap:$key', () async {
+        final target = find.byKey(key);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await settled();
+        expect(tester.takeException(), isNull);
+      });
 
   Future<void> leave() async {
     await tap(const Key('exit_match'));
@@ -52,6 +85,8 @@ Future<void> verifyLocalModeNavigation(
     (MatchMode.quick, 3),
     (MatchMode.teamUp, 4),
   ]) {
+    scenario = '${fixture.$1.name}/${fixture.$2}';
+    mark('case', 'begin');
     await tap(const Key('open_mode_selection'));
     final button = find.byKey(Key('mode_${fixture.$1.name}'));
     await tester.scrollUntilVisible(
@@ -77,15 +112,18 @@ Future<void> verifyLocalModeNavigation(
     await tester.tap(start);
     await settled();
     expect(find.byKey(const Key('board_artwork')), findsOneWidget);
-    await waitForBoardArtwork(tester);
+    await stage('board_ready', () => waitForBoardArtwork(tester));
     expect(find.byKey(const Key('roll_dice')), findsOneWidget);
-    final initial = (await const SavedMatchStore().load())!;
+    final initial =
+        (await stage('load_initial_save', const SavedMatchStore().load))!;
     expect(initial.game.configuration.mode, fixture.$1);
-    await capture?.call(
-      fixture.$1 == MatchMode.compatibility
-          ? 'native-local-${fixture.$2}-match'
-          : 'native-${initial.game.configuration.id}-match',
-    );
+    await stage('capture', () async {
+      await capture?.call(
+        fixture.$1 == MatchMode.compatibility
+            ? 'native-local-${fixture.$2}-match'
+            : 'native-${initial.game.configuration.id}-match',
+      );
+    });
     expect(initial.game.configuration.activePlayers, hasLength(fixture.$2));
     if (fixture.$1 == MatchMode.compatibility) {
       expect(initial.game.ruleProfile, LudoRuleProfile.currentV1);
@@ -100,8 +138,10 @@ Future<void> verifyLocalModeNavigation(
     await tap(const Key('more_button'));
     await tester.tap(find.text('Restart match'));
     await settled();
-    await tester.tap(find.text('RESTART'));
-    await settled();
+    await stage('confirm_restart', () async {
+      await tester.tap(find.text('RESTART'));
+      await settled();
+    });
     expect((await const SavedMatchStore().load())!.game.stateVersion, 0);
     await leave();
     await tester.pageBack(); // setup -> mode selection
@@ -111,7 +151,7 @@ Future<void> verifyLocalModeNavigation(
     expect(find.byKey(const Key('resume_saved_match')), findsOneWidget);
     await tap(const Key('resume_saved_match'));
     expect(find.byType(MatchScreen), findsOneWidget);
-    await waitForBoardArtwork(tester);
+    await stage('board_ready', () => waitForBoardArtwork(tester));
     expect(
       (await const SavedMatchStore().load())!.game.configuration.mode,
       fixture.$1,
@@ -122,7 +162,10 @@ Future<void> verifyLocalModeNavigation(
     );
     await leave(); // resume -> Home
     expect(find.byKey(const Key('open_mode_selection')), findsOneWidget);
+    mark('case', 'complete');
   }
+  scenario = 'remembered-ai-difficulty';
+  mark('case', 'begin');
   // Re-enter a fresh setup to prove preference restoration through the live UI.
   await tap(const Key('open_mode_selection'));
   await tap(const Key('mode_compatibility'));
@@ -161,7 +204,10 @@ Future<void> verifyLocalModeNavigation(
     tester.widget<DropdownButton<LudoAiDifficulty>>(difficulty).value,
     LudoAiDifficulty.hard,
   );
-  await capture?.call('native-preferred-ai-difficulty-setup');
+  await stage('capture', () async {
+    await capture?.call('native-preferred-ai-difficulty-setup');
+  });
+  mark('case', 'complete');
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
   expect(tester.takeException(), isNull);
