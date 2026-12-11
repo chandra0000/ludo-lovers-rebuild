@@ -14,11 +14,31 @@ import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_stor
 import 'wait_for_board_artwork.dart';
 import 'navigation_readiness.dart';
 
+/// Native scenarios remain independently bounded while widget tests run all.
+enum LocalModeNavigationCase {
+  localTwo,
+  localThree,
+  classicTwo,
+  quickThree,
+  teamUpFour,
+  rememberedAiDifficulty;
+
+  (MatchMode, int)? get fixture => switch (this) {
+        localTwo => (MatchMode.compatibility, 2),
+        localThree => (MatchMode.compatibility, 3),
+        classicTwo => (MatchMode.classic, 2),
+        quickThree => (MatchMode.quick, 3),
+        teamUpFour => (MatchMode.teamUp, 4),
+        rememberedAiDifficulty => null,
+      };
+}
+
 /// Shared by fast widget regression and installed Android/iOS smoke tests.
 Future<void> verifyLocalModeNavigation(
   WidgetTester tester, {
   Future<void> Function(String)? capture,
   void Function(String)? trace,
+  LocalModeNavigationCase? testCase,
 }) async {
   final clock = Stopwatch()..start();
   var scenario = 'lobby';
@@ -79,13 +99,8 @@ Future<void> verifyLocalModeNavigation(
     ),
   );
   await settled();
-  for (final fixture in [
-    (MatchMode.compatibility, 2),
-    (MatchMode.compatibility, 3),
-    (MatchMode.classic, 2),
-    (MatchMode.quick, 3),
-    (MatchMode.teamUp, 4),
-  ]) {
+  final cases = testCase == null ? LocalModeNavigationCase.values : [testCase];
+  for (final fixture in cases.map((entry) => entry.fixture).nonNulls) {
     scenario = '${fixture.$1.name}/${fixture.$2}';
     mark('case', 'begin');
     await tap(const Key('open_mode_selection'));
@@ -194,50 +209,52 @@ Future<void> verifyLocalModeNavigation(
     expect(find.byKey(const Key('open_mode_selection')), findsOneWidget);
     mark('case', 'complete');
   }
-  scenario = 'remembered-ai-difficulty';
-  mark('case', 'begin');
-  // Re-enter a fresh setup to prove preference restoration through the live UI.
-  await tap(const Key('open_mode_selection'));
-  await tap(const Key('mode_compatibility'));
-  final difficulty = find.byKey(const Key('ai_difficulty'));
-  await tester.scrollUntilVisible(
-    difficulty,
-    180,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await settled();
-  await tester.tap(difficulty);
-  await settled();
-  await tester.tap(find.text('HARD').last);
-  await settled();
-  await tap(const Key('start_ai_match'));
-  await waitForBoardArtwork(tester);
-  expect(
-    tester.widget<MatchScreen>(find.byType(MatchScreen)).aiDifficulty,
-    LudoAiDifficulty.hard,
-  );
-  expect(
-    (await const SavedMatchStore().load())!.aiDifficulty,
-    LudoAiDifficulty.hard,
-  );
-  await leave();
-  await tester.pageBack();
-  await settled();
-  await tap(const Key('mode_compatibility'));
-  await tester.scrollUntilVisible(
-    difficulty,
-    180,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await settled();
-  expect(
-    tester.widget<DropdownButton<LudoAiDifficulty>>(difficulty).value,
-    LudoAiDifficulty.hard,
-  );
-  await stage('capture', () async {
-    await capture?.call('native-preferred-ai-difficulty-setup');
-  });
-  mark('case', 'complete');
+  if (cases.contains(LocalModeNavigationCase.rememberedAiDifficulty)) {
+    scenario = 'remembered-ai-difficulty';
+    mark('case', 'begin');
+    // Re-enter a fresh setup to prove preference restoration through the live UI.
+    await tap(const Key('open_mode_selection'));
+    await tap(const Key('mode_compatibility'));
+    final difficulty = find.byKey(const Key('ai_difficulty'));
+    await tester.scrollUntilVisible(
+      difficulty,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settled();
+    await tester.tap(difficulty);
+    await settled();
+    await tester.tap(find.text('HARD').last);
+    await settled();
+    await tap(const Key('start_ai_match'));
+    await waitForBoardArtwork(tester);
+    expect(
+      tester.widget<MatchScreen>(find.byType(MatchScreen)).aiDifficulty,
+      LudoAiDifficulty.hard,
+    );
+    expect(
+      (await const SavedMatchStore().load())!.aiDifficulty,
+      LudoAiDifficulty.hard,
+    );
+    await leave();
+    await tester.pageBack();
+    await settled();
+    await tap(const Key('mode_compatibility'));
+    await tester.scrollUntilVisible(
+      difficulty,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await settled();
+    expect(
+      tester.widget<DropdownButton<LudoAiDifficulty>>(difficulty).value,
+      LudoAiDifficulty.hard,
+    );
+    await stage('capture', () async {
+      await capture?.call('native-preferred-ai-difficulty-setup');
+    });
+    mark('case', 'complete');
+  }
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump();
   expect(tester.takeException(), isNull);
