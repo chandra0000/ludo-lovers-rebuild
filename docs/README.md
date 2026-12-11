@@ -73,3 +73,11 @@ storage-error recovery, source references and remaining acceptance gates.
 See [the 11 December recovery increment](quality/lobby-storage-recovery-2026-12-11.md)
 for explicit saved-match deletion confirmation, acknowledged writes, cache
 reconciliation, retryable reads, current ratings and remaining production gates.
+
+## Local integration and native evidence — 11 December
+
+The [current local acceptance receipt](quality/local-baseline-acceptance-2026-12-11.md)
+records the validated 135→136→132 integration, exact source/tree, 681 tests,
+3000 simulated matches, four genuine recordings and separate open release gates.
+Historical reports retain their original scope. This receipt is not production
+or owner visual approval.
