@@ -122,3 +122,57 @@ Dependencies, native branding, match UI, engine and mode gates are untouched.
 Owner visual approval, physical TalkBack/VoiceOver, physical-device performance,
 localization and store readiness remain separate. No production-ready or9/10
 claim follows from widget tests or this incremental visual improvement.
+
+## Forward integration and installed-stage diagnostics — 11 December
+
+PR133 merged into main as664737ae31247922e138b397ba7dbc255dbf86cb after all five
+exact-head checks passed. Its actual merge treee77c59911f0305680f706a4e0d687eb95b463259
+matches the preflight/reviewed tree. This forward integration retains that
+confirmation/accessibility fix alongside all130 guide/lobby improvements.
+No approved asset, geometry, rule, save or mode behavior changes.
+
+Issue131 remains unresolved. Add LUDO_MODE_STAGE JSON lines to the existing shared
+installed/widget navigation scenario: mode/player-count identity, phase start,
+completion/failure, monotonic elapsed time and operation duration. Trace taps,
+board readiness, initial storage read, screenshots and restart confirmation.
+Messages contain fixed QA case/action identifiers, not display names or saved
+snapshots. A failed phase is rethrown; tracing does not skip assertions or continue
+after a failed capture. No waits, retries, timeouts, scenarios or required PNGs
+are added/removed. The new regression verifies a failed capture is logged and
+prevents a later roll. Future failures can be correlated with these stage lines
+without assuming an app or infrastructure root cause.
+
+The resulting integrated revision requires fresh local and hosted checks. Earlier
+passes/failures remain historical evidence; no current131 fix is claimed merely
+from adding diagnostics or merging another validated feature.
+
+## Observable navigation readiness experiment
+
+The4c5 candidate's new trace proves aggregate progress rather than a single stuck
+board operation: local2=40.711s, local3=37.037s, Classic2=40.365s, Quick3=34.825s.
+Team Up starts at153.758s and reaches exit confirmation177.550s before the180s
+deadline. Five mode screenshots take25.899s combined. The old SDK success footer
+is still rejected by the outer harness. Screenshots are partial evidence, not a
+passing complete matrix or a physical-device performance measurement.
+
+This follow-up replaces the earlier diagnostic-only revision's global
+pumpAndSettle waits with route-and-scroll readiness. A test-only NavigatorObserver
+tracks forward/reverse route transitions; visible Scrollable positions must stop,
+and both conditions remain stable for two normal16ms frames. The existing10s
+per-wait bound remains. Decorative effects continue running and no application
+animation duration or reduced-motion preference is changed. Tests explicitly
+verify forward/reverse completion, scroll completion, continuing decoration and
+failure at the unchanged10s bound.
+
+Replace the fixed2s post-roll sleep with a bounded actual readiness check:
+all local fixture seats are asserted human, the production dice control must
+advertise that it can roll again after resolution, and the persisted authoritative
+state version must advance. Restart is not requested until those conditions hold.
+This strengthens roll acceptance checks rather than skipping animations or moves.
+All mode, restart, resume, AI-preference and screenshot cases remain.
+
+Main's verified134 launcher change is incorporated through forward merge, retaining
+both histories and all production UI. Only test waiting/diagnostics change beyond
+that merge. The controlled Android variable is fixture readiness; runtime speed
+improvement is not claimed before a fresh installed run proves it. A failure
+remains a failure; no deadline increase or required-case removal is allowed.
