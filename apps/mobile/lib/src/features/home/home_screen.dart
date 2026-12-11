@@ -8,6 +8,8 @@ import '../../game/domain/player_color.dart';
 import '../../game/infrastructure/persistence/player_name_preferences.dart';
 import '../../game/infrastructure/persistence/saved_match_store.dart';
 import '../match/match_screen.dart';
+import '../match/royal_backdrop.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
 
@@ -28,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final SavedMatchStore _savedMatchStore = const SavedMatchStore();
   SavedMatch? _savedMatch;
   String? _playerName;
+  bool _openingQuickStart = false;
   bool get _canResumeSaved =>
       _savedMatch != null &&
       ModeRegistry.canPlay(
@@ -62,30 +65,21 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final logoSize = (width * .29).clamp(88.0, 132.0).toDouble();
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 18;
+    final logoSize =
+        largeText ? 80.0 : (width * .29).clamp(88.0, 132.0).toDouble();
 
     return Scaffold(
       backgroundColor: _background,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF17110A),
-              Color(0xFF080808),
-              Color(0xFF030303),
-            ],
-          ),
-        ),
+      body: RoyalBackdrop(
         child: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
+                padding: EdgeInsets.symmetric(
+                  horizontal: largeText ? 16 : 24,
                   vertical: 16,
                 ),
                 child: SingleChildScrollView(
@@ -127,17 +121,29 @@ class _HomeScreenState extends State<HomeScreen> {
                               children: [
                                 Text(
                                   _playerName ?? 'Player',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTypography.playerName,
                                 ),
-                                const Text(
-                                  'LUDO LOVERS',
-                                  style: AppTypography.heading,
-                                ),
+                                if (!largeText)
+                                  const Text(
+                                    'LUDO LOVERS',
+                                    style: AppTypography.heading,
+                                  ),
                               ],
                             ),
                           ),
                         ],
                       ),
+                      if (largeText)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'LUDO LOVERS',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.heading,
+                          ),
+                        ),
                       SizedBox(
                         height: logoSize + 20,
                         width: double.infinity,
@@ -233,71 +239,31 @@ class _HomeScreenState extends State<HomeScreen> {
                             elevation: 0,
                           ),
                           onPressed: () => _openSetup(),
-                          child: const Text(
+                          child: Text(
                             'PLAY NOW',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
+                            style: AppTypography.button.copyWith(
+                              fontSize: 18,
                               letterSpacing: 1.1,
-                              fontSize: 24,
+                              color: const Color(0xFF17110A),
                             ),
                           ),
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const Key('open_onboarding_guide'),
+                          onPressed: _openQuickStart,
+                          icon: const Icon(Icons.help_outline_rounded),
+                          label: const Text(
+                            'Quick start guide',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 20),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _modeTile(
-                              'Classic',
-                              Icons.public_rounded,
-                              const Color(0xFFA5E651),
-                              mode: MatchMode.classic,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _modeTile(
-                              'Quick',
-                              Icons.bolt_rounded,
-                              const Color(0xFFFF72B8),
-                              mode: MatchMode.quick,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _modeTile(
-                              'Team Up',
-                              Icons.groups_rounded,
-                              const Color(0xFFC0B6FF),
-                              mode: MatchMode.teamUp,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _modeTile(
-                              'VS Computer',
-                              Icons.smart_toy_rounded,
-                              const Color(0xFF72D9FC),
-                              computer: true,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _modeTile(
-                              'Local',
-                              Icons.devices_rounded,
-                              const Color(0xFFFFD36B),
-                              mode: MatchMode.classic,
-                            ),
-                          ),
-                        ],
-                      ),
+                      _modeChoices(largeText),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         key: const Key('open_mode_selection'),
@@ -314,6 +280,92 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  Widget _modeChoices(bool stacked) {
+    final tiles = [
+      _modeTile(
+        'Classic',
+        Icons.public_rounded,
+        const Color(0xFFA5E651),
+        mode: MatchMode.classic,
+      ),
+      _modeTile(
+        'Quick',
+        Icons.bolt_rounded,
+        const Color(0xFFFF72B8),
+        mode: MatchMode.quick,
+      ),
+      _modeTile(
+        'Team Up',
+        Icons.groups_rounded,
+        const Color(0xFFC0B6FF),
+        mode: MatchMode.teamUp,
+      ),
+      _modeTile(
+        'VS Computer',
+        Icons.smart_toy_rounded,
+        const Color(0xFF72D9FC),
+        computer: true,
+      ),
+      _modeTile(
+        'Local',
+        Icons.devices_rounded,
+        const Color(0xFFFFD36B),
+        mode: MatchMode.classic,
+      ),
+    ];
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < tiles.length; index++)
+            Padding(
+              padding:
+                  EdgeInsets.only(bottom: index == tiles.length - 1 ? 0 : 10),
+              child: tiles[index],
+            ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: tiles[0]),
+            const SizedBox(width: 8),
+            Expanded(child: tiles[1]),
+            const SizedBox(width: 8),
+            Expanded(child: tiles[2]),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: tiles[3]),
+            const SizedBox(width: 10),
+            Expanded(child: tiles[4]),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openQuickStart() async {
+    if (_openingQuickStart) return;
+    _openingQuickStart = true;
+    try {
+      final navigator = Navigator.of(context);
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => OnboardingScreen(onComplete: () => navigator.pop()),
+        ),
+      );
+    } finally {
+      _openingQuickStart = false;
+    }
   }
 
   Future<void> _openModeSelection() async {
