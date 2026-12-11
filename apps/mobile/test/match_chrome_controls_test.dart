@@ -42,7 +42,7 @@ void main() {
     await tester.tap(find.text('Restart match'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Restart this match?'), findsOneWidget);
+    expect(find.text('Restart match?'), findsOneWidget);
     await tester.tap(find.text('CANCEL'));
     await tester.pumpAndSettle();
 
