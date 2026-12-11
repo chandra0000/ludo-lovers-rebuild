@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:ludo_lovers/features/game/presentation/widgets/beveled_3d_dice.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ludo_lovers/src/app.dart';
@@ -10,6 +12,7 @@ import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/ai/seeded_ludo_ai.dart';
 import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_store.dart';
 import 'wait_for_board_artwork.dart';
+import 'navigation_readiness.dart';
 
 /// Shared by fast widget regression and installed Android/iOS smoke tests.
 Future<void> verifyLocalModeNavigation(
@@ -47,11 +50,8 @@ Future<void> verifyLocalModeNavigation(
     }
   }
 
-  Future<void> settled() => tester.pumpAndSettle(
-        const Duration(milliseconds: 100),
-        EnginePhase.sendSemanticsUpdate,
-        const Duration(seconds: 10),
-      );
+  final navigation = NavigationReadiness();
+  Future<void> settled() => navigation.wait(tester);
   Future<void> tap(Key key) => stage('tap:$key', () async {
         final target = find.byKey(key);
         await tester.ensureVisible(target);
@@ -71,6 +71,7 @@ Future<void> verifyLocalModeNavigation(
         final app = const LudoLoversApp().build(context) as MaterialApp;
         return MaterialApp(
           theme: app.theme,
+          navigatorObservers: [navigation],
           debugShowCheckedModeBanner: false,
           home: const HomeScreen(allowInternalModes: false),
         );
@@ -125,6 +126,11 @@ Future<void> verifyLocalModeNavigation(
       );
     });
     expect(initial.game.configuration.activePlayers, hasLength(fixture.$2));
+    expect(
+      initial.aiPlayers,
+      isEmpty,
+      reason: 'Local acceptance seats are human',
+    );
     if (fixture.$1 == MatchMode.compatibility) {
       expect(initial.game.ruleProfile, LudoRuleProfile.currentV1);
     }
@@ -133,8 +139,32 @@ Future<void> verifyLocalModeNavigation(
       fixture.$1 == MatchMode.compatibility ? 2 : 1,
     );
     await tap(const Key('roll_dice'));
-    await tester.pump(const Duration(seconds: 2));
+    await stage('roll_resolution', () async {
+      final deadline =
+          tester.binding.clock.fromNowBy(const Duration(seconds: 10));
+      while (tester.binding.clock.now().isBefore(deadline)) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final die = tester
+            .widget<LuxuryDiceButton>(find.byKey(const Key('animated_dice')));
+        final saved = await const SavedMatchStore().load();
+        if (die.canRoll &&
+            die.isWaitingForRoll &&
+            saved != null &&
+            saved.game.stateVersion > initial.game.stateVersion) {
+          return;
+        }
+      }
+      throw TimeoutException(
+        'Accepted roll did not resolve to human input readiness',
+      );
+    });
     expect(tester.takeException(), isNull);
+    final rolled = (await const SavedMatchStore().load())!;
+    expect(
+      rolled.game.stateVersion,
+      greaterThan(initial.game.stateVersion),
+      reason: 'The roll must reach authoritative state before restart',
+    );
     await tap(const Key('more_button'));
     await tester.tap(find.text('Restart match'));
     await settled();
