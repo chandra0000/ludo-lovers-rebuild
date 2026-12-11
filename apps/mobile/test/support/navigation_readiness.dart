@@ -56,7 +56,14 @@ class NavigationReadiness extends NavigatorObserver {
           timeout,
         );
       }
-      const frame = Duration(milliseconds: 16);
+      // Poll transitions at the standard pumpAndSettle cadence. Rendering a
+      // test frame every 16 ms adds many synchronous platform round trips on
+      // installed software renderers; it does not measure production FPS.
+      final moving = _routes.any(_moving) ||
+          tester.stateList<ScrollableState>(find.byType(Scrollable)).any(
+                (state) => state.position.isScrollingNotifier.value,
+              );
+      final frame = Duration(milliseconds: moving ? 100 : 16);
       await tester.pump(remaining < frame ? remaining : frame);
       _routes.removeWhere((route) => !route.isActive && !_moving(route));
       final scrolling =
