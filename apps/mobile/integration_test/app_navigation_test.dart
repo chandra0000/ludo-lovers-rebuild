@@ -202,17 +202,20 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
-  testWidgets(
-    'installed local modes support roll, restart and saved resume',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await verifyLocalModeNavigation(
-        tester,
-        capture: (name) => capture(tester, name),
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 3)),
-  );
+  for (final testCase in LocalModeNavigationCase.values) {
+    testWidgets(
+      'installed local navigation: ${testCase.name}',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await verifyLocalModeNavigation(
+          tester,
+          testCase: testCase,
+          capture: (name) => capture(tester, name),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+  }
   testWidgets(
     'installed computer setup and profile social surfaces',
     (tester) async {
