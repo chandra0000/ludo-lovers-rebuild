@@ -63,6 +63,34 @@ void main() {
     }
   });
 
+  testWidgets('route readiness avoids frame-rate polling during transitions',
+      (tester) async {
+    final navigation = NavigationReadiness();
+    final key = GlobalKey<NavigatorState>();
+    var transitionBuilds = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: key,
+        navigatorObservers: [navigation],
+        home: const Scaffold(body: Text('Home')),
+      ),
+    );
+    final route = PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 500),
+      pageBuilder: (_, __, ___) => const Scaffold(body: Text('Detail')),
+      transitionsBuilder: (_, animation, __, child) {
+        transitionBuilds++;
+        return FadeTransition(opacity: animation, child: child);
+      },
+    );
+    unawaited(key.currentState!.push(route));
+    await navigation.wait(tester);
+    expect(route.animation!.status, AnimationStatus.completed);
+    expect(find.text('Detail'), findsOneWidget);
+    expect(transitionBuilds, lessThanOrEqualTo(12));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('waits for actual scroll geometry before returning',
       (tester) async {
     final navigation = NavigationReadiness();
