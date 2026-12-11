@@ -136,3 +136,14 @@ presentation with bounded per-seat feedback and cancelable expiry. MatchAiSchedu
 now cancels its actual timer on pause/restart/dispose as well as invalidating the
 generation; the authoritative session and AI evaluation are unchanged. The
 legacy layout stays only as a pixel-regression reference.
+
+## Lobby I/O boundary — 2026-12-11
+
+HomeStorageController coordinates lobby reads/retry and confirmed removal through
+HomeStorage. It preserves the last known snapshot on failure, rejects stale read
+completions and guards match entry while local data is uncertain. It is separate
+from MatchSession and never interprets gameplay rules. SavedMatchStore checks
+removal acknowledgement and refreshes its preferences cache after failure; lobby
+recovery explicitly reloads durable match storage before proceeding. A pending
+platform deletion stays guarded until its actual acknowledgement, since a timeout
+cannot cancel that write. Save format, keys and migrations remain unchanged.

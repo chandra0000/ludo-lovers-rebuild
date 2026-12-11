@@ -15,8 +15,9 @@ class SavedMatchStore {
     }
   }
 
-  Future<SavedMatch?> load() async {
+  Future<SavedMatch?> load({bool refresh = false}) async {
     final preferences = await SharedPreferences.getInstance();
+    if (refresh) await preferences.reload();
     final encoded = preferences.get(_storageKey);
     if (encoded == null) return null;
     if (encoded is! String) {
@@ -39,6 +40,15 @@ class SavedMatchStore {
 
   Future<void> clear() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_storageKey);
+    try {
+      if (!await preferences.remove(_storageKey)) {
+        throw StateError('Local match storage rejected removal');
+      }
+    } catch (_) {
+      // The plugin changes its cache before native acknowledgement. Reconcile
+      // it after any rejected or thrown removal; never report false success.
+      await preferences.reload();
+      rethrow;
+    }
   }
 }

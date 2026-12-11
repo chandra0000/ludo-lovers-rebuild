@@ -5,20 +5,22 @@ import '../../game/domain/persistence/saved_match.dart';
 import '../../game/domain/mode_registry.dart';
 import '../../game/domain/match_configuration.dart';
 import '../../game/domain/player_color.dart';
-import '../../game/infrastructure/persistence/player_name_preferences.dart';
-import '../../game/infrastructure/persistence/saved_match_store.dart';
 import '../match/match_screen.dart';
 import '../match/royal_backdrop.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
+import 'home_storage_controller.dart';
+import 'home_storage_status.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
+    this.storage = const LocalHomeStorage(),
     this.allowInternalModes = ModeRegistry.internalBuild,
   });
   final bool allowInternalModes;
+  final HomeStorage storage;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -27,11 +29,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _avatar = 'assets/images/board/extracted/avatar_aldo.webp';
   static const _gold = Color(0xFFFFC857);
-  final SavedMatchStore _savedMatchStore = const SavedMatchStore();
-  SavedMatch? _savedMatch;
-  String? _playerName;
+  late final HomeStorageController _storage;
+  SavedMatch? get _savedMatch => _storage.savedMatch;
+  String? get _playerName => _storage.names[PlayerColor.orange];
+  bool _confirmingDiscard = false;
+  bool _openingResume = false;
   bool _openingQuickStart = false;
   bool get _canResumeSaved =>
+      _storage.ready &&
       _savedMatch != null &&
       ModeRegistry.canPlay(
         _savedMatch!.game.configuration.mode,
@@ -41,23 +46,82 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadSavedMatch();
-    _loadPlayerName();
+    _storage = HomeStorageController(storage: widget.storage);
+    _storage.addListener(_storageChanged);
+    _storage.reload();
   }
 
-  Future<void> _loadSavedMatch() async {
-    final saved = await _savedMatchStore.load();
-    if (mounted) setState(() => _savedMatch = saved);
+  void _storageChanged() {
+    if (mounted) setState(() {});
   }
 
-  Future<void> _loadPlayerName() async {
-    final names = await const PlayerNamePreferences().load();
-    if (mounted) setState(() => _playerName = names[PlayerColor.orange]);
-  }
+  Future<void> _loadSavedMatch() => _storage.refreshMatch();
+  Future<void> _loadPlayerName() => _storage.refreshNames();
 
   Future<void> _discardSavedMatch() async {
-    await _savedMatchStore.clear();
-    if (mounted) setState(() => _savedMatch = null);
+    if (_confirmingDiscard || !_storage.ready) return;
+    _confirmingDiscard = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          title: Text(
+            'Remove save?',
+            style: AppTypography.heading.copyWith(fontSize: 26),
+          ),
+          content: const Text(
+            'Only this saved match will be removed. Names and settings stay.',
+          ),
+          actions: [
+            TextButton(
+              key: const Key('cancel_discard_saved_match'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Keep match'),
+            ),
+            FilledButton(
+              key: const Key('confirm_discard_saved_match'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Discard match'),
+            ),
+          ],
+        ),
+      );
+      if (mounted && confirmed == true) await _storage.discard();
+    } finally {
+      _confirmingDiscard = false;
+    }
+  }
+
+  Future<void> _resumeSavedMatch() async {
+    if (!_canResumeSaved || _openingResume) return;
+    _openingResume = true;
+    final saved = _savedMatch!;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => MatchScreen(
+            initialGame: saved.game,
+            aiPlayers: saved.aiPlayers,
+            aiSeed: saved.aiSeed,
+            profiles: saved.profiles,
+            aiDifficulty: saved.aiDifficulty,
+          ),
+        ),
+      );
+      await _loadSavedMatch();
+    } finally {
+      _openingResume = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _storage.removeListener(_storageChanged);
+    _storage.dispose();
+    super.dispose();
   }
 
   static const _background = Color(0xFF080808);
@@ -90,7 +154,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           IconButton(
                             tooltip: 'Edit player names',
-                            onPressed: () => _openSetup(),
+                            onPressed:
+                                _storage.ready ? () => _openSetup() : null,
                             icon: const Stack(
                               alignment: Alignment.bottomRight,
                               children: [
@@ -173,6 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ),
+                      HomeStorageStatus(storage: _storage),
                       if (_savedMatch != null) ...[
                         SizedBox(
                           width: double.infinity,
@@ -183,34 +249,20 @@ class _HomeScreenState extends State<HomeScreen> {
                               side: const BorderSide(color: _gold),
                               minimumSize: const Size.fromHeight(52),
                             ),
-                            onPressed: _canResumeSaved
-                                ? () => Navigator.of(context)
-                                    .push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => MatchScreen(
-                                          initialGame: _savedMatch!.game,
-                                          aiPlayers: _savedMatch!.aiPlayers,
-                                          aiSeed: _savedMatch!.aiSeed,
-                                          profiles: _savedMatch!.profiles,
-                                          aiDifficulty:
-                                              _savedMatch!.aiDifficulty,
-                                        ),
-                                      ),
-                                    )
-                                    .then((_) => _loadSavedMatch())
-                                : null,
+                            onPressed:
+                                _canResumeSaved ? _resumeSavedMatch : null,
                             icon: const Icon(Icons.play_arrow_rounded),
                             label: const Text('RESUME SAVED MATCH'),
                           ),
                         ),
-                        if (!_canResumeSaved)
+                        if (_storage.ready && !_canResumeSaved)
                           const Text(
                             'This saved mode is not enabled in this build.',
                             style: TextStyle(color: Colors.white70),
                           ),
                         TextButton(
                           key: const Key('discard_saved_match'),
-                          onPressed: _discardSavedMatch,
+                          onPressed: _storage.ready ? _discardSavedMatch : null,
                           child: const Text(
                             'DISCARD SAVED MATCH',
                             style: TextStyle(color: Colors.white54),
@@ -219,12 +271,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 8),
                       ],
                       DecoratedBox(
-                        decoration: const ShapeDecoration(
-                          shape: StadiumBorder(),
+                        decoration: ShapeDecoration(
+                          shape: const StadiumBorder(),
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [Color(0xFFFFE48A), Color(0xFFF7A218)],
+                            colors: _storage.ready
+                                ? const [Color(0xFFFFE48A), Color(0xFFF7A218)]
+                                : const [Color(0xFF514936), Color(0xFF332D24)],
                           ),
                         ),
                         child: FilledButton(
@@ -238,13 +292,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             elevation: 0,
                           ),
-                          onPressed: () => _openSetup(),
+                          onPressed: _storage.ready ? () => _openSetup() : null,
                           child: Text(
                             'PLAY NOW',
                             style: AppTypography.button.copyWith(
                               fontSize: 18,
                               letterSpacing: 1.1,
-                              color: const Color(0xFF17110A),
+                              color: _storage.ready
+                                  ? const Color(0xFF17110A)
+                                  : AppTypography.ivory,
                             ),
                           ),
                         ),
@@ -267,7 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         key: const Key('open_mode_selection'),
-                        onPressed: _openModeSelection,
+                        onPressed: _storage.ready ? _openModeSelection : null,
                         icon: const Icon(Icons.dashboard_customize_outlined),
                         label: const Text('EXPLORE GAME MODES'),
                       ),
@@ -369,6 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openModeSelection() async {
+    if (!_storage.ready) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ModeSelectionScreen(
@@ -383,6 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
     MatchMode mode = MatchMode.compatibility,
     bool computer = false,
   }) async {
+    if (!_storage.ready) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => GameSetupScreen(
@@ -418,8 +476,9 @@ class _HomeScreenState extends State<HomeScreen> {
         side: BorderSide(color: border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      onPressed:
-          available ? () => _openSetup(mode: mode, computer: computer) : null,
+      onPressed: available && _storage.ready
+          ? () => _openSetup(mode: mode, computer: computer)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
