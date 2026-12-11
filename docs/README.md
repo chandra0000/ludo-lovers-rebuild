@@ -67,3 +67,9 @@ upstream rule-default reconciliation, native video evidence and remaining releas
 See [the researched onboarding and lobby increment](quality/optional-onboarding-ux-2026-12-10.md)
 for direct-to-lobby startup preservation, replayable guidance, large-text captures,
 storage-error recovery, source references and remaining acceptance gates.
+
+## Lobby storage reliability
+
+See [the 11 December recovery increment](quality/lobby-storage-recovery-2026-12-11.md)
+for explicit saved-match deletion confirmation, acknowledged writes, cache
+reconciliation, retryable reads, current ratings and remaining production gates.
