@@ -1,0 +1,33 @@
+{
+  "status": "passed",
+  "sourceCommit": "82abe4c9257f64a264cf356d122294964c410bb6",
+  "applicationLibTree": "2621f10070cb88cfc2d1f435e1b28754122ad2c0",
+  "runnerBlob": "16157f6e63ce40ee200b95ae02c30feb726f69e6",
+  "runtime": "3.9.2 (stable) (Wed Aug 27 03:49:40 2025 -0700) on \"linux_x64\"",
+  "shards": 10,
+  "configurations": 30,
+  "completedMatches": 100200,
+  "replayedMatches": 300,
+  "totalExecutedMatches": 100500,
+  "seedFirst": 20261212,
+  "seedLast": 20264551,
+  "snapshotRestorations": 513227,
+  "rejectedCommandProbes": 4699019,
+  "eventCounts": {
+    "DiceRolled": 28162762,
+    "NoLegalMoveEvent": 4232933,
+    "TurnChanged": 22147259,
+    "PawnMoved": 23854284,
+    "ExtraTurnGranted": 5915303,
+    "PawnCaptured": 949873,
+    "PawnFinished": 697909,
+    "PlayerWon": 100200,
+    "GameCompleted": 100200,
+    "ConsecutiveSixPenalty": 75545,
+    "TeamPawnCaptured": 128124,
+    "TeamTurnTransferred": 132782,
+    "TeamWon": 10020,
+    "TeamStackPriorityChanged": 3166
+  },
+  "physicalDevice": false
+}

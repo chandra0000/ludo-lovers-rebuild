@@ -97,3 +97,56 @@ analysis passed,75 host tests passed (including10 campaign-verifier tests).
 An AOT smoke campaign completed300 primary matches and30 replay matches.
 The full100,200-match campaign and complete Flutter suite remain pending here;
 these smoke counts must not be presented as the full campaign.
+
+## VERIFIED COMPLETE — executed campaign and integration
+
+Implementation [PR139](https://github.com/chandra0000/ludo-lovers-rebuild/pull/139)
+merged as `3c0e602dfad260aa24225f8fd394456d613955dc`. Reviewed code commit:
+`463f88c73800c5c6349f7cfd3ffe173fc5d3867d`. GitHub tested merge ref:
+`82abe4c9257f64a264cf356d122294964c410bb6`. Both that ref and merged main have
+exactly the candidate tree `90a447e04870f8e22f63e23a0957e0add89dcc4d`.
+Production lib/assets/lockfile are unchanged from baseline; default current@1,
+geometry, accepted rules and save compatibility remain intact.
+
+[Campaign48916208574](https://github.com/chandra0000/ludo-lovers-rebuild/actions/runs/48916208574)
+passed all ten shards and the aggregate verifier. The original
+[artifact16591064276](https://github.com/chandra0000/ludo-lovers-rebuild/actions/runs/48916208574/artifacts/16591064276)
+was downloaded and every shard inspected. Independent local verification reproduced
+the aggregate exactly using the tested source identity and actual lib/runner hashes.
+The retained [raw aggregate](evidence/engine-campaign-2026-12-12.json) records:
+
+| Measure | Actual result |
+| --- | --- |
+| Completed primary matches |100,200 |
+| Full-event/snapshot replays, separate from primary target |300 |
+| Snapshot restorations in primary games |513,227 |
+| Rejected-command probes in primary games |4,699,019 |
+| Compatibility / Classic / Quick completions |30,060 each |
+| Team-Up completions, requiring all eight team pawns |10,020 |
+| Seed values per configuration |3,340:20261212–20264551 |
+| Mode/player-count/difficulty configurations |30 |
+
+The capped negative control failed as required with zero completions/one attempted
+match and is excluded from the above totals. All fourteen typed event categories
+occurred; raw counts are in the aggregate. This is Linux x64 Dart3.9.2 AOT domain
+evidence, not a device-performance measurement.
+
+[Foundation48916208604](https://github.com/chandra0000/ludo-lovers-rebuild/actions/runs/48916208604)
+passed strict formatting (236 unchanged files), fatal-info analysis, all783 Flutter
+tests, profile/release APK and validation-AAB checks. Local783 tests passed in6m22;
+all80 new matrix tests and75 host tests passed, including10 verifier-negative tests.
+The exact-commit local smoke completed300 primary games plus30 replays; those are
+separate from the hosted campaign and are not added to its100,200 target.
+
+[Platform48916208592](https://github.com/chandra0000/ludo-lovers-rebuild/actions/runs/48916208592)
+passed Android debug and installed iOS simulator checks. The locked
+[dependency advisory check48916208527](https://github.com/chandra0000/ludo-lovers-rebuild/actions/runs/48916208527)
+also passed. This does not clear another PR's failed native run or establish a fix
+for the previously observed pre-install simulator service hang.
+
+This evidence follow-up changes documentation/retained JSON only. It does not
+relabel a documentation commit as the code revision that executed the tests.
+Physical devices, GPU/frame-time performance, owner visual acceptance, online
+security and store/signing remain independent. Existing Classic/Quick safe-stack
+semantics are preserved and explicitly described above. The9.8 score remains a
+review target rather than a certification inferred from sample count.
