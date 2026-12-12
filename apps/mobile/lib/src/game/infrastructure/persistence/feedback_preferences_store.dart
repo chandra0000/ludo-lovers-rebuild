@@ -8,8 +8,12 @@ class FeedbackPreferencesStore {
 
   Future<FeedbackPreferences> load() async {
     final preferences = await SharedPreferences.getInstance();
-    final encoded = preferences.getString(storageKey);
+    final encoded = preferences.get(storageKey);
     if (encoded == null) return const FeedbackPreferences();
+    if (encoded is! String) {
+      await preferences.remove(storageKey);
+      return const FeedbackPreferences();
+    }
     try {
       final json = jsonDecode(encoded);
       if (json is! Map<String, dynamic>) {

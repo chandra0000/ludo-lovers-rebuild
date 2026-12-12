@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 spec = importlib.util.spec_from_file_location(
     'ios_qa', Path(__file__).with_name('ios_simulator_integration.py'))
@@ -14,6 +14,29 @@ spec.loader.exec_module(qa)
 
 
 class IosBuildReadinessChecks(unittest.TestCase):
+    def test_install_requires_responsive_service_before_mutation(self):
+        with patch.object(qa, 'run', side_effect=['{"system.apps": {}}', None]) as run:
+            qa.install_app('owned-device', Path('/app/Runner.app'))
+        self.assertEqual(run.call_args_list, [
+            call('installation service readiness',
+                 ['xcrun', 'simctl', 'listapps', 'owned-device'], 30, True),
+            call('install', ['xcrun', 'simctl', 'install', 'owned-device',
+                             '/app/Runner.app'], 90),
+        ])
+
+    def test_unresponsive_installer_does_not_attempt_install_or_retry(self):
+        error = subprocess.TimeoutExpired(['xcrun', 'simctl', 'listapps'], 30)
+        with patch.object(qa, 'run', side_effect=error) as run:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                qa.install_app('owned-device', Path('/app/Runner.app'))
+        self.assertEqual(run.call_count, 1)
+
+    def test_empty_service_reply_cannot_approve_installation_readiness(self):
+        with patch.object(qa, 'run', return_value=' \n') as run:
+            with self.assertRaisesRegex(RuntimeError, 'empty app inventory'):
+                qa.install_app('owned-device', Path('/app/Runner.app'))
+        self.assertEqual(run.call_count, 1)
+
     def test_failure_evidence_uses_owned_device_and_requested_port_only(self):
         device = '11111111-1111-4111-8111-111111111111'
         result = subprocess.CompletedProcess([], 0, 'process evidence', '')
@@ -22,10 +45,12 @@ class IosBuildReadinessChecks(unittest.TestCase):
                     patch.object(qa.subprocess, 'run', return_value=result) as run:
                 qa.capture_launch_failure(device, 43210, TimeoutError('No VM service'))
                 commands = [call.args[0] for call in run.call_args_list]
-                self.assertEqual(len(commands), 3)
+                self.assertEqual(len(commands), 4)
                 self.assertEqual(commands[0][3], device)
                 self.assertEqual(commands[1][3], device)
-                self.assertIn('-iTCP:43210', commands[2])
+                self.assertEqual(commands[2][3], device)
+                self.assertIn('installd', commands[2][-1])
+                self.assertIn('-iTCP:43210', commands[3])
                 self.assertTrue(all(call.kwargs['timeout'] == 10 for call in run.call_args_list))
                 metadata = json.loads((Path(folder) / 'launch-failure.json').read_text())
                 self.assertEqual(metadata['errorType'], 'TimeoutError')
@@ -43,7 +68,7 @@ class IosBuildReadinessChecks(unittest.TestCase):
                         qa.capture_launch_failure(device, 43210, error)
                         raise
                 metadata = json.loads((Path(folder) / 'launch-failure.json').read_text())
-                self.assertEqual(len(metadata['commands']), 3)
+                self.assertEqual(len(metadata['commands']), 4)
                 self.assertTrue(all('error' in command for command in metadata['commands']))
 
     def test_no_device_never_collects_from_other_booted_simulators(self):

@@ -57,6 +57,40 @@ void main() {
     expect((await store.load()).sound, isFalse);
     expect((await store.load()).haptics, isTrue);
   });
+  for (final malformed in <Object>[
+    true,
+    7,
+    1.5,
+    <String>['invalid'],
+  ]) {
+    test('wrong-type feedback preference recovers: ${malformed.runtimeType}',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        FeedbackPreferencesStore.storageKey: malformed,
+        'preferred_player_names_v1': '{"orange":"Ananya"}',
+        'unrelated_setting': 'preserve',
+      });
+      final restored = await const FeedbackPreferencesStore().load();
+      expect(restored.toJson(), const FeedbackPreferences().toJson());
+      final preferences = await SharedPreferences.getInstance();
+      expect(
+        preferences.containsKey(FeedbackPreferencesStore.storageKey),
+        isFalse,
+      );
+      expect(
+        preferences.getString('preferred_player_names_v1'),
+        '{"orange":"Ananya"}',
+      );
+      expect(preferences.getString('unrelated_setting'), 'preserve');
+      await const FeedbackPreferencesStore().save(
+        const FeedbackPreferences(reduceMotion: true),
+      );
+      expect(
+        (await const FeedbackPreferencesStore().load()).reduceMotion,
+        isTrue,
+      );
+    });
+  }
   testWidgets(
       'live game feedback controls persist and reduced motion preserves one roll',
       (tester) async {
