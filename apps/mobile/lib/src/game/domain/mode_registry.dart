@@ -18,6 +18,12 @@ class ModeDefinition {
   final ModeAvailability availability;
   bool get supportsOffline => true;
   bool get supportsOnline => false;
+  LudoRuleProfile get ruleProfile => switch (mode) {
+        MatchMode.classic => LudoRuleProfile.classicV1,
+        MatchMode.quick => LudoRuleProfile.quickV1,
+        MatchMode.teamUp => LudoRuleProfile.teamUpV1,
+        MatchMode.compatibility => LudoRuleProfile.currentV1,
+      };
 
   /// Rule-policy metadata; seating schemas version independently.
   int get version => 1;
@@ -78,12 +84,7 @@ class ModeRegistry {
       throw StateError('Mode has not passed its public release gates');
     }
     return LudoGame.initial(
-      ruleProfile: switch (mode) {
-        MatchMode.classic => LudoRuleProfile.classicV1,
-        MatchMode.quick => LudoRuleProfile.quickV1,
-        MatchMode.teamUp => LudoRuleProfile.teamUpV1,
-        _ => LudoRuleProfile.currentV1,
-      },
+      ruleProfile: definition(mode).ruleProfile,
       configuration: MatchConfiguration.local(mode, playerCount: playerCount),
     );
   }
