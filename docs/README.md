@@ -81,3 +81,5 @@ records the validated 135→136→132 integration, exact source/tree, 681 tests,
 3000 simulated matches, four genuine recordings and separate open release gates.
 Historical reports retain their original scope. This receipt is not production
 or owner visual approval.
+
+[Engine exhaustive validation and100,200-match campaign](quality/engine-exhaustive-validation-2026-12-12.md) records the preserved default, rule/command matrices, seed/shard verification and acceptance limits.
