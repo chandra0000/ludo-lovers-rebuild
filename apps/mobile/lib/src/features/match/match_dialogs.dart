@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_typography.dart';
 
 /// Presentation-only match menus. Callbacks remain owned by MatchScreen.
 class MatchDialogs {
@@ -44,56 +45,64 @@ class MatchDialogs {
   static Future<bool?> confirmExit(
     BuildContext context, {
     required bool saved,
-  }) {
-    return showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => Theme(
-        data: ThemeData.dark(),
-        child: AlertDialog(
-          key: const Key('confirm_exit_match'),
+  }) =>
+      _confirm(
+        context,
+        dialogKey: const Key('confirm_exit_match'),
+        title: 'Leave match?',
+        message: saved
+            ? 'Progress saved on this device. Resume this match from Home.'
+            : 'Progress could not be saved. Stay and try again, or leave without guaranteed recovery.',
+        cancelKey: const Key('cancel_exit_match'),
+        confirmKey: const Key('confirm_leave_match'),
+        cancelLabel: 'STAY',
+        confirmLabel: 'LEAVE',
+      );
+
+  static Future<bool?> confirmRestart(BuildContext context) => _confirm(
+        context,
+        dialogKey: const Key('confirm_restart_match'),
+        title: 'Restart match?',
+        message: 'The current local match progress will be replaced.',
+        cancelKey: const Key('cancel_restart_match'),
+        confirmKey: const Key('confirm_restart_action'),
+        cancelLabel: 'CANCEL',
+        confirmLabel: 'RESTART',
+      );
+
+  static Future<bool?> _confirm(
+    BuildContext context, {
+    required Key dialogKey,
+    required String title,
+    required String message,
+    required Key cancelKey,
+    required Key confirmKey,
+    required String cancelLabel,
+    required String confirmLabel,
+  }) =>
+      showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: dialogKey,
+          scrollable: true,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
           backgroundColor: const Color(0xFF17120B),
-          title: const Text('Leave this match?'),
-          content: Text(
-            saved
-                ? 'Progress saved on this device. Resume this match from Home.'
-                : 'Progress could not be saved. Stay and try again, or leave without guaranteed recovery.',
-          ),
+          title:
+              Text(title, style: AppTypography.heading.copyWith(fontSize: 26)),
+          content: Text(message),
           actions: [
             TextButton(
-              key: const Key('cancel_exit_match'),
+              key: cancelKey,
               onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('STAY'),
+              child: Text(cancelLabel),
             ),
             FilledButton(
-              key: const Key('confirm_leave_match'),
+              key: confirmKey,
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('LEAVE'),
+              child: Text(confirmLabel),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  static Future<bool?> confirmRestart(BuildContext context) {
-    return showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF17120B),
-        title: const Text('Restart this match?'),
-        content:
-            const Text('The current local match progress will be replaced.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('RESTART'),
-          ),
-        ],
-      ),
-    );
-  }
+      );
 }

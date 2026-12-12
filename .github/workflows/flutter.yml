@@ -68,6 +68,13 @@ jobs:
           name: ludo-linux-responsive-screenshots
           path: apps/mobile/test-artifacts/acceptance/*.png
           if-no-files-found: error
+      - name: Upload dice bevel component captures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ludo-dice-bevel-component-captures
+          path: apps/mobile/test-artifacts/dice-bevel/face-*.png
+          if-no-files-found: error
       - name: Normalize board-canvas screenshot filename
         working-directory: apps/mobile
         run: mv test-artifacts/match-canvas-393x873.png test-artifacts/match-canvas-393x699.png

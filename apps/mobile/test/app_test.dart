@@ -85,19 +85,19 @@ void main() {
     expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
   });
 
-  testWidgets('onboarding next and get started complete first-run setup',
+  testWidgets('optional onboarding next and get started complete the guide',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
-    expect(find.text('WELCOME TO LUDO LOVERS'), findsOneWidget);
+    expect(find.text('Play'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding_next')));
     await tester.pumpAndSettle();
-    expect(find.text('PLAY YOUR WAY'), findsOneWidget);
+    expect(find.text('Set up'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding_next')));
     await tester.pumpAndSettle();
-    expect(find.text('FOUR COLOURS. ONE BOARD.'), findsOneWidget);
+    expect(find.text('Move'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding_next')));
     await tester.pumpAndSettle();

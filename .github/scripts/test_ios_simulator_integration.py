@@ -109,5 +109,140 @@ class IosBuildReadinessChecks(unittest.TestCase):
         self.assertEqual(stages, ['build integration app'])
 
 
+class IosLaunchReceiptChecks(unittest.TestCase):
+    device = '11111111-1111-4111-8111-111111111111'
+    bundle = 'com.ludolovers.ludoLovers'
+
+    def test_receipt_matches_only_the_expected_bundle(self):
+        self.assertEqual(qa.parse_launch_pid('warning\n' + self.bundle + ': 12345\n', self.bundle), 12345)
+        for text in ['', 'other.app: 12345', self.bundle + ': 0',
+                     self.bundle + ': -1', self.bundle + ': 2147483648',
+                     self.bundle + ': 1\n' + self.bundle + ': 2']:
+            with self.subTest(text=text), self.assertRaisesRegex(RuntimeError, 'PID receipt'):
+                qa.parse_launch_pid(text, self.bundle)
+
+    def test_noninteractive_launch_requires_receipt_then_vm(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', return_value=self.bundle + ': 12345\n') as run, \
+                    patch.object(qa, 'vm_ready', return_value=True) as probe:
+                uri = qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                args = run.call_args.args[1]
+                self.assertNotIn('--console', args)
+                self.assertIn(self.device, args)
+                self.assertIn('--vm-service-port=43210', args)
+                self.assertIn('--disable-service-auth-codes', args)
+                self.assertLessEqual(run.call_args.args[2], 60)
+                self.assertTrue(run.call_args.kwargs['capture_stderr'])
+                self.assertEqual(uri, 'http://127.0.0.1:43210/')
+                self.assertEqual(probe.call_count, 1)
+                receipt = json.loads((Path(folder) / 'launch-receipt.json').read_text())
+                self.assertEqual(receipt['processId'], 12345)
+                self.assertEqual(receipt['combinedDeadlineSeconds'], 60)
+                stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['outcome'], 'success')
+
+    def test_valid_slow_native_launch_can_use_the_existing_shared_budget(self):
+        clock = [0.0]
+        budgets = []
+
+        def launch(stage, args, seconds, **kwargs):
+            budgets.append(seconds)
+            if seconds < 40:
+                clock[0] += seconds
+                raise subprocess.TimeoutExpired(args, seconds, output='native startup pending')
+            clock[0] += 40
+            return self.bundle + ': 12345\n'
+
+        def ready(uri, timeout):
+            clock[0] += min(1, timeout)
+            return True
+
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', side_effect=launch), \
+                    patch.object(qa.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch.object(qa, 'vm_ready', side_effect=ready):
+                uri = qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertEqual(uri, 'http://127.0.0.1:43210/')
+                self.assertEqual(len(budgets), 1)
+                self.assertGreaterEqual(budgets[0], 40)
+                self.assertLessEqual(budgets[0], 60)
+                self.assertEqual(clock[0], 41)
+                stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['deadlineSeconds'], 20)
+                self.assertEqual(stage['combinedLaunchDeadlineSeconds'], 60)
+                self.assertEqual(stage['outcome'], 'success')
+
+    def test_native_launch_time_is_deducted_from_original_sixty_seconds(self):
+        clock = [0.0]
+
+        def launch(*args, **kwargs):
+            clock[0] += 25
+            return self.bundle + ': 12345\n'
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', side_effect=launch), \
+                    patch.object(qa.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch.object(qa.time, 'sleep', side_effect=sleep), \
+                    patch.object(qa, 'vm_ready', return_value=False) as probe:
+                with self.assertRaisesRegex(TimeoutError, 'combined60s'):
+                    qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertAlmostEqual(clock[0], 60)
+                self.assertTrue(all(0 < c.kwargs['timeout'] <= 1 for c in probe.call_args_list))
+                stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['deadlineSeconds'], 35)
+                self.assertEqual(stage['outcome'], 'failure')
+
+    def test_invalid_receipt_never_probes_or_certifies_vm(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', return_value=''), \
+                    patch.object(qa, 'vm_ready') as probe:
+                with self.assertRaisesRegex(RuntimeError, 'PID receipt'):
+                    qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                probe.assert_not_called()
+                self.assertFalse((Path(folder) / 'launch-receipt.json').exists())
+
+    def test_native_timeout_retains_original_error_and_partial_output(self):
+        error = subprocess.TimeoutExpired('simctl launch', 30, output=b'native launch pending')
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', side_effect=error) as run, \
+                    patch.object(qa, 'vm_ready') as probe:
+                with self.assertRaises(subprocess.TimeoutExpired) as caught:
+                    qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertIs(caught.exception, error)
+                self.assertEqual(run.call_count, 1)
+                probe.assert_not_called()
+                self.assertEqual((Path(folder) / 'integration-console.txt').read_text(), 'native launch pending')
+
+    def test_diagnostic_write_failure_does_not_replace_native_error(self):
+        error = subprocess.CalledProcessError(1, 'simctl launch', output='launch rejected')
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa, 'run', side_effect=error), \
+                    patch.object(Path, 'write_text', side_effect=OSError('disk unavailable')):
+                with self.assertRaises(subprocess.CalledProcessError) as caught:
+                    qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertIs(caught.exception, error)
+
+    def test_native_command_captures_stderr_and_retains_stage_failure(self):
+        error = subprocess.CalledProcessError(1, 'simctl', output='native denial')
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(qa, 'DIAGNOSTICS', Path(folder)), \
+                    patch.object(qa.subprocess, 'run', side_effect=error) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    qa.launch_and_wait_for_vm(self.device, self.bundle, 43210)
+                self.assertEqual(run.call_args.kwargs['stderr'], subprocess.STDOUT)
+                stage = json.loads((Path(folder) / 'stages.jsonl').read_text())
+                self.assertEqual(stage['stage'], 'native launch command')
+                self.assertEqual(stage['outcome'], 'failure')
+
+
 if __name__ == '__main__':
     unittest.main()
