@@ -321,6 +321,8 @@ class _LuxuryDiceButtonState extends State<LuxuryDiceButton>
   }
 }
 
+const _dicePerspective = .0022;
+
 /// Six independently oriented faces share one rigid 3D transform.
 /// Opposite faces sum to seven; the match engine supplies the settled value.
 class _DiceCube extends StatelessWidget {
@@ -389,20 +391,15 @@ class _DiceCube extends StatelessWidget {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [Color(0xFFFFE699), Color(0xFF9A6512)],
-              ),
-            ),
-            child: SizedBox(width: size * .88, height: size * .88),
+          CustomPaint(
+            size: Size.square(size),
+            painter: _SolidDiceBodyPainter(xAngle: xAngle, yAngle: yAngle),
           ),
           for (final face in faces)
             Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
-                ..setEntry(3, 2, 0.0022)
+                ..setEntry(3, 2, _dicePerspective)
                 ..multiply(face.transform),
               child: _DiceFace(
                 key: Key('dice_face_${face.value}'),
@@ -416,6 +413,93 @@ class _DiceCube extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Continuous metal beneath the separately rounded face panels. Uses the same
+/// cube rotation/perspective as the faces, including during a tumble. A circle
+/// cannot cover their shared corners and exposes the backdrop between panels.
+class _SolidDiceBodyPainter extends CustomPainter {
+  const _SolidDiceBodyPainter({required this.xAngle, required this.yAngle});
+
+  final double xAngle;
+  final double yAngle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final half = size.width / 2;
+    final matrix = (Matrix4.identity()
+          ..rotateX(xAngle)
+          ..rotateY(yAngle))
+        .storage;
+    final points = <Offset>[];
+    for (final x in [-half, half]) {
+      for (final y in [-half, half]) {
+        for (final z in [-half, half]) {
+          final rx = matrix[0] * x + matrix[4] * y + matrix[8] * z;
+          final ry = matrix[1] * x + matrix[5] * y + matrix[9] * z;
+          final rz = matrix[2] * x + matrix[6] * y + matrix[10] * z;
+          final w = 1 + _dicePerspective * rz;
+          points.add(Offset(rx / w + half, ry / w + size.height / 2));
+        }
+      }
+    }
+    points.sort(
+      (a, b) => a.dx == b.dx ? a.dy.compareTo(b.dy) : a.dx.compareTo(b.dx),
+    );
+    double cross(Offset a, Offset b, Offset c) =>
+        (b.dx - a.dx) * (c.dy - a.dy) - (b.dy - a.dy) * (c.dx - a.dx);
+    List<Offset> chain(Iterable<Offset> input) {
+      final result = <Offset>[];
+      for (final point in input) {
+        while (result.length >= 2 &&
+            cross(result[result.length - 2], result.last, point) <= 0) {
+          result.removeLast();
+        }
+        result.add(point);
+      }
+      return result;
+    }
+
+    final lower = chain(points);
+    final upper = chain(points.reversed);
+    final hull = [
+      ...lower.take(lower.length - 1),
+      ...upper.take(upper.length - 1),
+    ];
+    if (hull.length < 3) return;
+    final path = Path();
+    for (var i = 0; i < hull.length; i++) {
+      final point = hull[i];
+      final before = hull[(i + hull.length - 1) % hull.length] - point;
+      final after = hull[(i + 1) % hull.length] - point;
+      final radius = math.min(
+        size.width * .22,
+        math.min(before.distance, after.distance) / 2,
+      );
+      final start = point + before / before.distance * radius;
+      final end = point + after / after.distance * radius;
+      if (i == 0) {
+        path.moveTo(start.dx, start.dy);
+      } else {
+        path.lineTo(start.dx, start.dy);
+      }
+      path.quadraticBezierTo(point.dx, point.dy, end.dx, end.dy);
+    }
+    path.close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF0B3), Color(0xFFD4A237), Color(0xFF7A520D)],
+        ).createShader(path.getBounds()),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SolidDiceBodyPainter oldDelegate) =>
+      oldDelegate.xAngle != xAngle || oldDelegate.yAngle != yAngle;
 }
 
 class _DiceFace extends StatelessWidget {

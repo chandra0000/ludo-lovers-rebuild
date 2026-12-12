@@ -11,6 +11,8 @@ import '../test/support/setup_navigation.dart';
 import '../test/support/wait_for_board_artwork.dart';
 import '../test/support/suite_semantics.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
+import 'package:ludo_lovers/src/features/home/home_screen.dart';
+import 'package:ludo_lovers/src/features/onboarding/onboarding_screen.dart';
 import 'support/gameplay_recording.dart';
 
 void main() {
@@ -121,6 +123,23 @@ void main() {
 
       expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
 
+      final lobby = tester.state(find.byType(HomeScreen));
+      final guide = find.byKey(const Key('open_onboarding_guide'));
+      await tester.ensureVisible(guide);
+      await tester.tap(guide);
+      await tester.pumpAndSettle();
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      await capture(tester, 'native-quick-start-guide');
+      await tester.tap(find.byKey(const Key('onboarding_next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Set up'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('onboarding_back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('skip_onboarding')));
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(HomeScreen)), same(lobby));
+      expect(tester.takeException(), isNull);
+
       for (var cycle = 0; cycle < 3; cycle++) {
         await tester.tap(find.byKey(const Key('open_game_setup')));
         await tester.pumpAndSettle();
@@ -183,17 +202,20 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
-  testWidgets(
-    'installed local modes support roll, restart and saved resume',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await verifyLocalModeNavigation(
-        tester,
-        capture: (name) => capture(tester, name),
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 3)),
-  );
+  for (final testCase in LocalModeNavigationCase.values) {
+    testWidgets(
+      'installed local navigation: ${testCase.name}',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await verifyLocalModeNavigation(
+          tester,
+          testCase: testCase,
+          capture: (name) => capture(tester, name),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+  }
   testWidgets(
     'installed computer setup and profile social surfaces',
     (tester) async {
