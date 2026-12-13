@@ -173,99 +173,12 @@ def clear_completion_seen(transcript, marker):
     if not markers:
         return False
     terminal = re.compile(r'ActivityManager:\s+Force stopping\s+' + re.escape(PACKAGE)
-                          + r'\b.*:\s*clearApplicationUserData\s*
-    clear_app_data()
-    launch()
-    reach_home()
-    find_action('PLAY NOW')
-    find_action('4 players')
-    find_action(f'{count} players')
-    find_action('START LOCAL MATCH', scroll=True)
-    initial = wait_snapshot(lambda s: s['game']['stateVersion'] == 0)
-    assert initial['aiPlayers'] == []
-    find_action('Dice, value not rolled')
-    accepted = wait_snapshot(lambda s: s['game']['stateVersion'] >= 1)
-    old_pid = native.adb('shell', 'pidof', PACKAGE).strip()
-    native.adb('shell', 'am', 'force-stop', PACKAGE)
-    try:
-        alive = native.adb('shell', 'pidof', PACKAGE).strip()
-    except subprocess.CalledProcessError:
-        alive = ''
-    assert old_pid and not alive, 'Process death was not established'
-    stopped = saved()
-    unchanged_match(accepted, stopped, count)
-    launch()
-    reach_home()
-    find_action('RESUME SAVED MATCH')
-    # A pending non-six may legitimately auto-pass once after restoration.
-    final = wait_snapshot(lambda s: s['game']['stateVersion'] >= stopped['game']['stateVersion'])
-    # Prove the match UI is reachable without opening an obstructing chat sheet.
-    find_action('Local Chat', activate=False)
-    final = saved()
-    outcome = unchanged_match(stopped, final, count)
-    new_pid = native.adb('shell', 'pidof', PACKAGE).strip()
-    assert new_pid and new_pid != old_pid
-    native.screenshot(f'process-recovered-{count}-players')
-    return dict(playerCount=count, initial=initial, accepted=accepted,
-                stopped=stopped, restored=final, oldPid=old_pid, newPid=new_pid,
-                comparison=outcome)
-
-
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    native.OUT = OUT
-    require_disposable_emulator(native.SERIAL, native.adb('shell', 'getprop', 'ro.kernel.qemu'))
-    report = {'status': 'failed', 'fixture': 'none: production randomness/native preferences',
-              'renderer': 'Flutter default; emulator SwANGLE', 'buildMode': 'normal debug APK',
-              'cases': []}
-    live_log = (OUT / 'live-logcat.txt').open('w')
-    logger = subprocess.Popen(['adb', '-s', native.SERIAL, 'logcat', '-v', 'threadtime'],
-                              stdout=live_log, stderr=subprocess.STDOUT)
-    try:
-        with startup_log():
-            native.adb('install', '-r', 'build/app/outputs/flutter-apk/app-debug.apk', timeout=60)
-            (OUT / 'device-properties.txt').write_text(native.adb('shell', 'getprop'))
-            for count in [2, 3]:
-                report['cases'].append(run_count(count))
-        report['status'] = 'passed'
-    except Exception as error:
-        report['error'] = repr(error)
-        try:
-            native.screenshot('process-recovery-failure')
-            nodes = native.ui_nodes()
-            root = ET.Element('hierarchy')
-            for node in nodes:
-                ET.SubElement(root, 'node', node.attrib)
-            (OUT / 'failure-ui.xml').write_text(ET.tostring(root, encoding='unicode'))
-            (OUT / 'failure-activity.txt').write_text(native.adb('shell', 'dumpsys', 'activity', 'activities'))
-        except Exception as diagnostic_error:
-            report['diagnosticError'] = repr(diagnostic_error)
-        raise
-    finally:
-        logger.terminate()
-        try:
-            logger.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            logger.kill()
-            logger.wait(timeout=5)
-        live_log.close()
-        (OUT / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False))
-        try:
-            (OUT / 'logcat.txt').write_text(native.adb('logcat', '-d', '-t', '2500'))
-            native.adb('shell', 'am', 'force-stop', PACKAGE)
-        except subprocess.SubprocessError:
-            pass
-
-
-if __name__ == '__main__':
-    main()
-)
+                          + r'\b.*:\s*clearApplicationUserData\s*$')
     return any(terminal.search(line) for line in lines[markers[-1] + 1:])
 
 
 def clear_app_data():
-    # pm clear can return before ActivityManager's final asynchronous force-stop.
-    # Keep the original 15-second command budget, including acknowledgement.
+    # Wait for the final asynchronous force-stop within the original budget.
     started = time.monotonic()
     deadline = started + 15
     marker = 'ludo-clear-' + uuid.uuid4().hex
@@ -300,7 +213,7 @@ def clear_app_data():
 
 
 def run_count(count):
-    assert native.adb('shell', 'pm', 'clear', PACKAGE).strip() == 'Success'
+    clear_app_data()
     launch()
     reach_home()
     find_action('PLAY NOW')
