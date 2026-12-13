@@ -57,6 +57,7 @@ jobs:
                   except (OSError, subprocess.SubprocessError) as error:
                       value = dict(command=args, error=str(error))
                   (qa.DIAGNOSTICS / f'host-{label}-{index}.json').write_text(json.dumps(value))
+                  print('HOST SNAPSHOT', label, index, json.dumps(value)[-16000:], flush=True)
 
           try:
               host_snapshot('before')
@@ -64,6 +65,12 @@ jobs:
               if not version.startswith('Xcode 16.4\n'):
                   raise RuntimeError('Comparison requires the same Xcode 16.4 toolchain')
               report['xcode'] = version
+              # Match acceptance's cold preflight before its bounded JSON queries.
+              # Observed #141 cold discovery took 34.4s, exceeding the control's
+              # initial 30s query. Installation readiness remains 30s unchanged.
+              report['coldPreflightBudgetSeconds'] = 60
+              qa.run('cold simulator preflight',
+                  ['xcrun', 'simctl', 'list', 'devices', 'available'], 60, True)
               devices = json.loads(qa.run('discover runtimes',
                   ['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], 30, True))['devices']
               types = json.loads(qa.run('discover device types',
