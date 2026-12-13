@@ -46,11 +46,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(tester.takeException(), isNull);
-      expect(extraRolls, 0, reason: 'The restored die is already authoritative');
+      expect(
+        extraRolls,
+        0,
+        reason: 'The restored die is already authoritative',
+      );
       expect(snapshots, isNotEmpty);
       final game = snapshots.last.game;
-      expect(game.players.singleWhere((p) => p.color == color).pawnProgress[0],
-          BoardGeometry.playerTrackLength);
+      expect(
+        game.players.singleWhere((p) => p.color == color).pawnProgress,
+        [BoardGeometry.playerTrackLength, -1, -1, -1],
+      );
       expect(game.stateVersion, 2);
       expect(game.diceValue, isNull);
       expect(game.activePlayer, color.next);
