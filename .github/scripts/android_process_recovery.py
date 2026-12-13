@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import re
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 import android_native_qa as native
@@ -166,8 +167,53 @@ def reach_home():
     raise TimeoutError('Normal startup did not reach home')
 
 
+def clear_completion_seen(transcript, marker):
+    lines = transcript.splitlines()
+    markers = [i for i, line in enumerate(lines) if marker in line]
+    if not markers:
+        return False
+    terminal = re.compile(r'ActivityManager:\s+Force stopping\s+' + re.escape(PACKAGE)
+                          + r'\b.*:\s*clearApplicationUserData\s*$')
+    return any(terminal.search(line) for line in lines[markers[-1] + 1:])
+
+
+def clear_app_data():
+    # Wait for the final asynchronous force-stop within the original budget.
+    started = time.monotonic()
+    deadline = started + 15
+    marker = 'ludo-clear-' + uuid.uuid4().hex
+    transcript = ''
+    outcome = 'failed'
+
+    def remaining():
+        value = deadline - time.monotonic()
+        if value <= 0:
+            raise TimeoutError('Package clear completion was not acknowledged')
+        return value
+
+    try:
+        native.adb('shell', 'log', '-p', 'i', '-t', 'LudoRecovery', marker,
+                   timeout=remaining())
+        receipt = native.adb('shell', 'pm', 'clear', PACKAGE, timeout=remaining())
+        if receipt.strip() != 'Success':
+            raise RuntimeError('Package clear failed: ' + receipt)
+        while True:
+            transcript = native.adb('logcat', '-d', '-t', '2000', '-s',
+                                    'LudoRecovery:I', 'ActivityManager:I',
+                                    timeout=min(3, remaining()))
+            if clear_completion_seen(transcript, marker):
+                outcome = 'ready'
+                return
+            time.sleep(min(.05, remaining()))
+    finally:
+        with (OUT / 'clear-data-readiness.jsonl').open('a') as log:
+            log.write(json.dumps(dict(marker=marker, outcome=outcome,
+                elapsedSeconds=time.monotonic() - started, deadlineSeconds=15,
+                evidence=transcript.splitlines()[-20:])) + '\n')
+
+
 def run_count(count):
-    assert native.adb('shell', 'pm', 'clear', PACKAGE).strip() == 'Success'
+    clear_app_data()
     launch()
     reach_home()
     find_action('PLAY NOW')

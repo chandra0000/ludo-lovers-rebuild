@@ -124,6 +124,25 @@ void main() {
       expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
 
       final lobby = tester.state(find.byType(HomeScreen));
+      final rulesHelp = find.byKey(const Key('open_play_guide'));
+      await tester.ensureVisible(rulesHelp);
+      await tester.tap(rulesHelp);
+      await tester.pumpAndSettle();
+      expect(find.text('Ready to play?'), findsOneWidget);
+      await capture(tester, 'native-rules-help');
+      await tester.scrollUntilVisible(
+        find.text('Comfort and local interactions'),
+        300,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('local_play_guide')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await capture(tester, 'native-rules-help-settings');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(HomeScreen)), same(lobby));
+      expect(tester.takeException(), isNull);
       final guide = find.byKey(const Key('open_onboarding_guide'));
       await tester.ensureVisible(guide);
       await tester.tap(guide);
@@ -141,6 +160,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       for (var cycle = 0; cycle < 3; cycle++) {
+        await tester.ensureVisible(find.byKey(const Key('open_game_setup')));
         await tester.tap(find.byKey(const Key('open_game_setup')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('start_local_match')), findsOneWidget);
