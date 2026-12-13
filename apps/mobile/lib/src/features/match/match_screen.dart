@@ -344,7 +344,7 @@ class _MatchScreenState extends State<MatchScreen>
               ? MatchFeedbackCue.finish
               : completedPlan.hasCapture
                   ? MatchFeedbackCue.yard
-                  : completedPlan.endProgress <=
+                  : completedPlan.endProgress <
                               BoardGeometry.playerTrackLength &&
                           BoardGeometry.safeTrackCells.contains(
                             BoardGeometry.physicalTrackCell(
