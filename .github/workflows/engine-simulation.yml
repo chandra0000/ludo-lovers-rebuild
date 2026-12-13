@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - apps/mobile/tool/production_gameplay_simulation.dart
+      - apps/mobile/test/engine_exhaustive_*.dart
+      - .github/scripts/*verify_engine_campaign.py
       - apps/mobile/lib/src/game/**
       - apps/mobile/lib/features/game/domain/**
       - apps/mobile/pubspec.yaml
@@ -22,6 +24,11 @@ jobs:
   simulate:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,10 +41,17 @@ jobs:
       - name: Resolve exactly the pinned dependencies
         working-directory: apps/mobile
         run: flutter pub get --enforce-lockfile
-      - name: Run all 3000 matches and 30 deterministic replays
+      - name: Compile the pure engine simulation
         working-directory: apps/mobile
-        run: dart run tool/production_gameplay_simulation.dart --samples=100
+        run: dart compile exe tool/production_gameplay_simulation.dart -o /tmp/ludo-engine-simulation
+      - name: Run 10020 unique matches and 30 full-event replays per shard
+        working-directory: apps/mobile
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: |
+          /tmp/ludo-engine-simulation --samples=334 --seed-base=$((20261212 + SHARD_INDEX * 334)) --output=test-artifacts/engine-shard-${SHARD_INDEX}.json
       - name: Verify capped runs fail closed
+        if: matrix.shard == 0
         working-directory: apps/mobile
         run: |
           if dart run tool/production_gameplay_simulation.dart --samples=1 --max-rolls=1 --output=test-artifacts/capped-simulation.json; then
@@ -56,7 +70,36 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: deterministic-match-simulation-${{ github.sha }}
-          path: apps/mobile/test-artifacts/*simulation*.json
+          name: deterministic-match-simulation-${{ matrix.shard }}-${{ github.sha }}
+          path: |
+            apps/mobile/test-artifacts/engine-shard-*.json
+            apps/mobile/test-artifacts/capped-simulation.json
+          if-no-files-found: error
+          retention-days: 90
+
+  verify-campaign:
+    needs: simulate
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deterministic-match-simulation-*
+          path: engine-campaign
+          merge-multiple: true
+      - name: Verify all 100200 distinct matches and 300 event replays
+        run: |
+          python3 -m unittest discover -s .github/scripts -p test_verify_engine_campaign.py
+          python3 .github/scripts/verify_engine_campaign.py --directory engine-campaign --output engine-campaign/summary.json
+      - name: Preserve aggregate evidence including validation failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-engine-campaign-${{ github.sha }}
+          path: engine-campaign/*.json
           if-no-files-found: error
           retention-days: 90

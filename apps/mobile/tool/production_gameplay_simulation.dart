@@ -5,6 +5,9 @@ import 'dart:math';
 import 'package:ludo_lovers/src/game/application/match_session.dart';
 import 'package:ludo_lovers/src/game/domain/ai/seeded_ludo_ai.dart';
 import 'package:ludo_lovers/src/game/domain/match_configuration.dart';
+import 'package:ludo_lovers/src/game/domain/board_geometry.dart';
+import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
+import 'package:ludo_lovers/src/game/domain/team_up_policy.dart';
 import 'package:ludo_lovers/src/game/domain/mode_registry.dart';
 import 'package:ludo_lovers/src/game/domain/persistence/saved_match.dart';
 
@@ -12,13 +15,21 @@ void require(bool condition, String message) {
   if (!condition) throw StateError(message);
 }
 
-({String snapshot, int rolls, int restores, int probes}) simulate(
+({
+  String snapshot,
+  String eventTrace,
+  int rolls,
+  int restores,
+  int probes,
+  Map<String, int> eventCounts
+}) simulate(
   MatchMode mode,
   int count,
   LudoAiDifficulty difficulty,
   int seed,
-  int cap,
-) {
+  int cap, {
+  bool captureEvents = false,
+}) {
   final matchId = '${mode.name}-$count-${difficulty.name}-$seed';
   var session = MatchSession.local(
     matchId: matchId,
@@ -28,6 +39,23 @@ void require(bool condition, String message) {
   var rolls = 0;
   var restores = 0;
   var probes = 0;
+  final initialProfile = session.game.ruleProfile;
+  final initialRoster = session.game.players.map((p) => p.color).join(',');
+  final eventTrace = StringBuffer();
+  final eventCounts = <String, int>{};
+  void reject(MatchCommand command, MatchCommandRejectionReason reason) {
+    final result = session.execute(command);
+    require(
+      !result.accepted && result.rejectionReason == reason,
+      'Expected rejection ${reason.name}, got ${result.rejectionReason}',
+    );
+    require(
+      identical(result.session, session) && result.events.isEmpty,
+      'Rejected command changed session or emitted events',
+    );
+    probes++;
+  }
+
   while (session.game.winner == null &&
       (rolls < cap || session.game.diceValue != null)) {
     final before = session.game;
@@ -90,16 +118,25 @@ void require(bool condition, String message) {
       game.configuration.activePlayers.contains(game.activePlayer),
       'Inactive turn recipient',
     );
-    require(game.players.length == count, 'Roster changed');
+    require(
+      game.players.length == count &&
+          game.players.map((p) => p.color).join(',') == initialRoster,
+      'Roster changed',
+    );
+    require(game.ruleProfile == initialProfile, 'Rule profile changed');
     for (final player in game.players) {
       require(player.pawnProgress.length == 4, 'Pawn count changed');
       require(
-        player.pawnProgress.every((p) => p >= -1 && p <= 56),
+        player.pawnProgress
+            .every((p) => p >= -1 && p <= BoardGeometry.finishProgress),
         'Pawn outside authoritative progress range',
       );
     }
     var eventSequence = 0;
     for (final event in result.events) {
+      final type = event.runtimeType.toString();
+      eventCounts.update(type, (count) => count + 1, ifAbsent: () => 1);
+      if (captureEvents) eventTrace.writeln(jsonEncode(eventReceipt(event)));
       require(
         event.stateVersion == game.stateVersion,
         'Event version mismatch',
@@ -107,32 +144,84 @@ void require(bool condition, String message) {
       require(event.sequence == eventSequence++, 'Event order discontinuity');
     }
     if (game.stateVersion % 100 == 0) {
-      final duplicate = session.execute(command);
-      require(
-        !duplicate.accepted &&
-            duplicate.rejectionReason ==
-                MatchCommandRejectionReason.duplicateCommand,
-        'Duplicate command accepted',
+      reject(command, MatchCommandRejectionReason.duplicateCommand);
+      final currentActor = session.actorFor(game.activePlayer);
+      RollDiceCommand probeRoll(
+        String id, {
+        int? version,
+        String? actor,
+        String? match,
+        int value = 1,
+      }) =>
+          RollDiceCommand(
+            matchId: match ?? matchId,
+            actorId: actor ?? currentActor,
+            expectedStateVersion: version ?? game.stateVersion,
+            commandId: '$id-${game.stateVersion}',
+            value: value,
+          );
+      reject(
+        probeRoll('stale', version: game.stateVersion - 1),
+        MatchCommandRejectionReason.staleState,
       );
-      final stale = session.execute(
-        RollDiceCommand(
-          matchId: matchId,
-          actorId: session.actorFor(game.activePlayer),
-          expectedStateVersion: game.stateVersion - 1,
-          commandId: 'stale-${game.stateVersion}',
-          value: 1,
-        ),
+      reject(
+        probeRoll('future', version: game.stateVersion + 1),
+        MatchCommandRejectionReason.staleState,
       );
-      require(
-        !stale.accepted &&
-            stale.rejectionReason == MatchCommandRejectionReason.staleState,
-        'Stale command accepted',
+      reject(
+        probeRoll('wrong-match', match: 'other-$matchId'),
+        MatchCommandRejectionReason.wrongMatch,
       );
-      require(
-        identical(stale.session, session),
-        'Rejected command mutated state',
+      reject(
+        probeRoll('wrong-actor', actor: 'unassigned-actor'),
+        MatchCommandRejectionReason.wrongActor,
       );
-      probes += 2;
+      if (game.winner == null) {
+        if (game.diceValue == null) {
+          for (final invalid in [0, 7]) {
+            reject(
+              probeRoll('invalid-$invalid', value: invalid),
+              MatchCommandRejectionReason.invalidDice,
+            );
+          }
+          reject(
+            MovePawnCommand(
+              matchId: matchId,
+              actorId: currentActor,
+              expectedStateVersion: game.stateVersion,
+              commandId: 'early-move-${game.stateVersion}',
+              pawnIndex: 0,
+            ),
+            MatchCommandRejectionReason.noPendingRoll,
+          );
+        } else {
+          reject(
+            probeRoll('overlapping-roll'),
+            MatchCommandRejectionReason.rollAlreadyPending,
+          );
+          reject(
+            MovePawnCommand(
+              matchId: matchId,
+              actorId: currentActor,
+              expectedStateVersion: game.stateVersion,
+              commandId: 'invalid-pawn-${game.stateVersion}',
+              pawnIndex: 4,
+            ),
+            MatchCommandRejectionReason.illegalMove,
+          );
+          if (!game.awaitingPass) {
+            reject(
+              PassTurnCommand(
+                matchId: matchId,
+                actorId: currentActor,
+                expectedStateVersion: game.stateVersion,
+                commandId: 'illegal-pass-${game.stateVersion}',
+              ),
+              MatchCommandRejectionReason.passNotAllowed,
+            );
+          }
+        }
+      }
       final restored = SavedMatch.decode(
         SavedMatch(
           game: game,
@@ -146,12 +235,57 @@ void require(bool condition, String message) {
         'Saved snapshot changed during restoration',
       );
       session = MatchSession.local(matchId: matchId, game: restored.game);
+      reject(command, MatchCommandRejectionReason.duplicateCommand);
       restores++;
     }
   }
   require(session.game.winner != null, 'Match reached cap without victory');
+  final finalGame = session.game;
+  if (finalGame.configuration.isTeamUp) {
+    final winningTeam = finalGame.winningTeam;
+    require(
+      winningTeam != null &&
+          TeamUpPolicy.teamFor(finalGame.winner!) == winningTeam,
+      'Team victory identity mismatch',
+    );
+    require(
+      finalGame.players
+          .where((p) => TeamUpPolicy.teamFor(p.color) == winningTeam)
+          .every((p) => p.hasWon),
+      'Team won before all eight pawns finished',
+    );
+  } else {
+    require(
+      finalGame.players
+              .singleWhere((p) => p.color == finalGame.winner)
+              .pawnProgress
+              .where((p) => p == BoardGeometry.finishProgress)
+              .length >=
+          finalGame.configuration.finishTarget,
+      'Premature victory',
+    );
+  }
+  final terminal = session.execute(
+    RollDiceCommand(
+      matchId: matchId,
+      actorId: session.actorFor(finalGame.activePlayer),
+      expectedStateVersion: finalGame.stateVersion,
+      commandId: 'after-victory',
+      value: 1,
+    ),
+  );
+  require(
+    !terminal.accepted &&
+        identical(terminal.session, session) &&
+        terminal.events.isEmpty &&
+        terminal.rejectionReason == MatchCommandRejectionReason.gameFinished,
+    'Finished match accepted input',
+  );
+  probes++;
   return (
     snapshot: session.game.encodeSnapshot(),
+    eventTrace: eventTrace.toString(),
+    eventCounts: eventCounts,
     rolls: rolls,
     restores: restores,
     probes: probes
@@ -176,6 +310,7 @@ void main(List<String> args) {
     samples > 0 && samples <= 1000 && cap > 0,
     'Invalid simulation bounds',
   );
+  final started = Stopwatch()..start();
   final results = <Map<String, Object>>[];
   var completed = 0;
   var replayed = 0;
@@ -195,7 +330,7 @@ void main(List<String> args) {
     'hostOs': Platform.operatingSystem,
     'counterScope':
         'Restoration/rejection counts cover primary matches; replays are counted separately.',
-    'schemaVersion': 1,
+    'schemaVersion': 2,
     'status': 'running',
     'runtime': Platform.version,
     'seedBase': seedBase,
@@ -213,22 +348,45 @@ void main(List<String> args) {
           final lengths = <int>[];
           var restores = 0;
           var probes = 0;
+          final eventCounts = <String, int>{};
           for (var sample = 0; sample < samples; sample++) {
             final seed = seedBase + sample;
             report['currentCase'] =
                 '${mode.name}/$count/${difficulty.name}/$seed';
             attempted++;
-            final result = simulate(mode, count, difficulty, seed, cap);
+            final result = simulate(
+              mode,
+              count,
+              difficulty,
+              seed,
+              cap,
+              captureEvents: sample == 0,
+            );
             lengths.add(result.rolls);
             restores += result.restores;
             probes += result.probes;
+            for (final entry in result.eventCounts.entries) {
+              eventCounts.update(
+                entry.key,
+                (count) => count + entry.value,
+                ifAbsent: () => entry.value,
+              );
+            }
             completed++;
             if (sample == 0) {
               attempted++;
-              final replay = simulate(mode, count, difficulty, seed, cap);
+              final replay = simulate(
+                mode,
+                count,
+                difficulty,
+                seed,
+                cap,
+                captureEvents: true,
+              );
               require(
                 replay.snapshot == result.snapshot &&
-                    replay.rolls == result.rolls,
+                    replay.rolls == result.rolls &&
+                    replay.eventTrace == result.eventTrace,
                 'Seed replay differs',
               );
               replayed++;
@@ -246,6 +404,7 @@ void main(List<String> args) {
             'p95Rolls': lengths[((lengths.length - 1) * .95).round()],
             'snapshotRestorations': restores,
             'rejectedCommandProbes': probes,
+            'eventCounts': eventCounts,
           });
           stdout.writeln('Completed ${report['currentCase']}');
         }
@@ -258,6 +417,7 @@ void main(List<String> args) {
     stderr.writeln('$error\n$stack');
     exitCode = 1;
   } finally {
+    report['elapsedSeconds'] = started.elapsedMilliseconds / 1000;
     report['completedMatches'] = completed;
     report['replayedMatches'] = replayed;
     report['totalExecutedMatches'] = attempted;
@@ -270,3 +430,31 @@ void main(List<String> args) {
     );
   }
 }
+
+/// Full event payloads, not just final positions, must match seeded replays.
+List<Object?> eventReceipt(LudoGameEvent event) => [
+      event.runtimeType.toString(),
+      event.sequence,
+      event.stateVersion,
+      ...switch (event) {
+        DiceRolled e => [e.player.name, e.value],
+        PawnMoved e => [e.player.name, e.pawnIndex, e.from, e.to],
+        PawnCaptured e => [e.by.name, e.victim.name, e.pawnIndex],
+        TeamPawnCaptured e => [
+            e.byTeam.name,
+            e.victim.name,
+            e.pawnIndex,
+            e.cause.name,
+          ],
+        TeamStackPriorityChanged e => [e.cell, e.priority?.name],
+        TeamTurnTransferred e => [e.scheduled.name, e.recipient.name, e.bonus],
+        TeamWon e => [e.team.name, e.finalPlayer.name],
+        TurnChanged e => [e.from.name, e.to.name],
+        ConsecutiveSixPenalty e => [e.player.name],
+        PlayerWon e => [e.player.name],
+        NoLegalMoveEvent e => [e.player.name, e.diceValue],
+        ExtraTurnGranted e => [e.player.name],
+        PawnFinished e => [e.player.name, e.pawnIndex],
+        GameCompleted e => [e.winner.name],
+      },
+    ];
