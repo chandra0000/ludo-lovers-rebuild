@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from android_process_recovery import decode_preferences, require_disposable_emulator, unchanged_match, ready_nodes, find_action
-from android_process_recovery import launch, reach_home, PACKAGE, validate_launch_receipt, startup_log
+from android_process_recovery import clear_completion_seen, clear_app_data, launch, reach_home, PACKAGE, validate_launch_receipt, startup_log
 
 
 def snapshot(count=2, dice=6):
@@ -136,6 +136,44 @@ class RecoveryContractTest(unittest.TestCase):
             mutation(invalid)
             with self.assertRaises(AssertionError):
                 unchanged_match(invalid, copy.deepcopy(invalid), 2)
+
+
+    def test_clear_acknowledgement_is_package_and_marker_scoped(self):
+        initial = f'ActivityManager: Force stopping {PACKAGE} user=0: clear data'
+        terminal = f'ActivityManager: Force stopping {PACKAGE} user=-1: clearApplicationUserData'
+        self.assertFalse(clear_completion_seen(terminal + '\nmarker', 'marker'))
+        self.assertFalse(clear_completion_seen('marker\n' + initial, 'marker'))
+        self.assertFalse(clear_completion_seen('marker\n' + terminal.replace(PACKAGE, 'other.app'), 'marker'))
+        self.assertTrue(clear_completion_seen('marker\n' + initial + '\n' + terminal, 'marker'))
+        self.assertFalse(clear_completion_seen('marker\n' + terminal + '\nmarker', 'marker'))
+
+    def test_clear_waits_for_terminal_acknowledgement_without_repeating_clear(self):
+        marker = 'ludo-clear-fixed'
+        terminal = f'ActivityManager: Force stopping {PACKAGE} user=-1: clearApplicationUserData'
+        replies = ['', 'Success', marker + '\nclear data', marker + '\n' + terminal]
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_process_recovery.uuid.uuid4') as uid, \
+                    patch('android_native_qa.adb', side_effect=replies) as adb, \
+                    patch('android_process_recovery.time.sleep'):
+                uid.return_value.hex = 'fixed'
+                clear_app_data()
+                self.assertEqual(1, sum(c.args[:3] == ('shell', 'pm', 'clear') for c in adb.call_args_list))
+                self.assertFalse(any('start' in c.args for c in adb.call_args_list))
+                evidence = json.loads((Path(folder) / 'clear-data-readiness.jsonl').read_text())
+                self.assertEqual('ready', evidence['outcome'])
+                self.assertEqual(15, evidence['deadlineSeconds'])
+
+    def test_clear_budget_expires_without_launching(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('android_process_recovery.OUT', Path(folder)), \
+                    patch('android_process_recovery.time.monotonic', side_effect=[0, 0, 0, 16, 16]), \
+                    patch('android_native_qa.adb', side_effect=['', 'Success']) as adb:
+                with self.assertRaisesRegex(TimeoutError, 'not acknowledged'):
+                    clear_app_data()
+                self.assertEqual(2, adb.call_count)
+                evidence = json.loads((Path(folder) / 'clear-data-readiness.jsonl').read_text())
+                self.assertEqual('failed', evidence['outcome'])
 
 
 if __name__ == '__main__':

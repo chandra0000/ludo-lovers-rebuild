@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import re
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 import android_native_qa as native
@@ -164,6 +165,138 @@ def reach_home():
         # legacy SKIP taps into an unrelated Android/launcher window.
         time.sleep(.2)
     raise TimeoutError('Normal startup did not reach home')
+
+
+def clear_completion_seen(transcript, marker):
+    lines = transcript.splitlines()
+    markers = [i for i, line in enumerate(lines) if marker in line]
+    if not markers:
+        return False
+    terminal = re.compile(r'ActivityManager:\s+Force stopping\s+' + re.escape(PACKAGE)
+                          + r'\b.*:\s*clearApplicationUserData\s*
+    clear_app_data()
+    launch()
+    reach_home()
+    find_action('PLAY NOW')
+    find_action('4 players')
+    find_action(f'{count} players')
+    find_action('START LOCAL MATCH', scroll=True)
+    initial = wait_snapshot(lambda s: s['game']['stateVersion'] == 0)
+    assert initial['aiPlayers'] == []
+    find_action('Dice, value not rolled')
+    accepted = wait_snapshot(lambda s: s['game']['stateVersion'] >= 1)
+    old_pid = native.adb('shell', 'pidof', PACKAGE).strip()
+    native.adb('shell', 'am', 'force-stop', PACKAGE)
+    try:
+        alive = native.adb('shell', 'pidof', PACKAGE).strip()
+    except subprocess.CalledProcessError:
+        alive = ''
+    assert old_pid and not alive, 'Process death was not established'
+    stopped = saved()
+    unchanged_match(accepted, stopped, count)
+    launch()
+    reach_home()
+    find_action('RESUME SAVED MATCH')
+    # A pending non-six may legitimately auto-pass once after restoration.
+    final = wait_snapshot(lambda s: s['game']['stateVersion'] >= stopped['game']['stateVersion'])
+    # Prove the match UI is reachable without opening an obstructing chat sheet.
+    find_action('Local Chat', activate=False)
+    final = saved()
+    outcome = unchanged_match(stopped, final, count)
+    new_pid = native.adb('shell', 'pidof', PACKAGE).strip()
+    assert new_pid and new_pid != old_pid
+    native.screenshot(f'process-recovered-{count}-players')
+    return dict(playerCount=count, initial=initial, accepted=accepted,
+                stopped=stopped, restored=final, oldPid=old_pid, newPid=new_pid,
+                comparison=outcome)
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    native.OUT = OUT
+    require_disposable_emulator(native.SERIAL, native.adb('shell', 'getprop', 'ro.kernel.qemu'))
+    report = {'status': 'failed', 'fixture': 'none: production randomness/native preferences',
+              'renderer': 'Flutter default; emulator SwANGLE', 'buildMode': 'normal debug APK',
+              'cases': []}
+    live_log = (OUT / 'live-logcat.txt').open('w')
+    logger = subprocess.Popen(['adb', '-s', native.SERIAL, 'logcat', '-v', 'threadtime'],
+                              stdout=live_log, stderr=subprocess.STDOUT)
+    try:
+        with startup_log():
+            native.adb('install', '-r', 'build/app/outputs/flutter-apk/app-debug.apk', timeout=60)
+            (OUT / 'device-properties.txt').write_text(native.adb('shell', 'getprop'))
+            for count in [2, 3]:
+                report['cases'].append(run_count(count))
+        report['status'] = 'passed'
+    except Exception as error:
+        report['error'] = repr(error)
+        try:
+            native.screenshot('process-recovery-failure')
+            nodes = native.ui_nodes()
+            root = ET.Element('hierarchy')
+            for node in nodes:
+                ET.SubElement(root, 'node', node.attrib)
+            (OUT / 'failure-ui.xml').write_text(ET.tostring(root, encoding='unicode'))
+            (OUT / 'failure-activity.txt').write_text(native.adb('shell', 'dumpsys', 'activity', 'activities'))
+        except Exception as diagnostic_error:
+            report['diagnosticError'] = repr(diagnostic_error)
+        raise
+    finally:
+        logger.terminate()
+        try:
+            logger.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            logger.kill()
+            logger.wait(timeout=5)
+        live_log.close()
+        (OUT / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False))
+        try:
+            (OUT / 'logcat.txt').write_text(native.adb('logcat', '-d', '-t', '2500'))
+            native.adb('shell', 'am', 'force-stop', PACKAGE)
+        except subprocess.SubprocessError:
+            pass
+
+
+if __name__ == '__main__':
+    main()
+)
+    return any(terminal.search(line) for line in lines[markers[-1] + 1:])
+
+
+def clear_app_data():
+    # pm clear can return before ActivityManager's final asynchronous force-stop.
+    # Keep the original 15-second command budget, including acknowledgement.
+    started = time.monotonic()
+    deadline = started + 15
+    marker = 'ludo-clear-' + uuid.uuid4().hex
+    transcript = ''
+    outcome = 'failed'
+
+    def remaining():
+        value = deadline - time.monotonic()
+        if value <= 0:
+            raise TimeoutError('Package clear completion was not acknowledged')
+        return value
+
+    try:
+        native.adb('shell', 'log', '-p', 'i', '-t', 'LudoRecovery', marker,
+                   timeout=remaining())
+        receipt = native.adb('shell', 'pm', 'clear', PACKAGE, timeout=remaining())
+        if receipt.strip() != 'Success':
+            raise RuntimeError('Package clear failed: ' + receipt)
+        while True:
+            transcript = native.adb('logcat', '-d', '-t', '2000', '-s',
+                                    'LudoRecovery:I', 'ActivityManager:I',
+                                    timeout=min(3, remaining()))
+            if clear_completion_seen(transcript, marker):
+                outcome = 'ready'
+                return
+            time.sleep(min(.05, remaining()))
+    finally:
+        with (OUT / 'clear-data-readiness.jsonl').open('a') as log:
+            log.write(json.dumps(dict(marker=marker, outcome=outcome,
+                elapsedSeconds=time.monotonic() - started, deadlineSeconds=15,
+                evidence=transcript.splitlines()[-20:])) + '\n')
 
 
 def run_count(count):
