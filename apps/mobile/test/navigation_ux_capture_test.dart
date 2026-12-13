@@ -1,10 +1,7 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/app.dart';
-import 'package:ludo_lovers/src/features/home/home_screen.dart';
-import 'package:ludo_lovers/src/features/onboarding/onboarding_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/capture_artifact.dart';
@@ -37,13 +34,10 @@ void main() {
         'ux-$label-home-$dimensions',
         key: boundary,
       );
-      // This test captures the real tutorial widget independently of its entry
-      // point. The interaction suite verifies the actual lobby route separately.
-      unawaited(
-        Navigator.of(tester.element(find.byType(HomeScreen))).push<void>(
-          MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
-        ),
-      );
+      // Use the actual lobby-owned route; the guide never selects a destination.
+      final guide = find.byKey(const Key('open_onboarding_guide'));
+      await tester.ensureVisible(guide);
+      await tester.tap(guide);
       await tester.pumpAndSettle();
       for (var step = 1; step <= 3; step++) {
         await captureArtifact(

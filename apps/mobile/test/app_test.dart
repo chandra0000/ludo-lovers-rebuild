@@ -1,3 +1,4 @@
+import 'package:ludo_lovers/src/features/onboarding/onboarding_screen.dart';
 import 'package:ludo_lovers/src/features/board_preview/board_preview_screen.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -8,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ludo_lovers/src/features/home/home_screen.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
-import 'package:ludo_lovers/src/features/onboarding/onboarding_screen.dart';
 import 'package:ludo_lovers/src/game/domain/board_geometry.dart';
 import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/player_color.dart';
@@ -88,7 +88,12 @@ void main() {
   testWidgets('optional onboarding next and get started complete the guide',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+    await tester.pumpWidget(const LudoLoversApp());
+    await tester.pumpAndSettle();
+    final guide = find.byKey(const Key('open_onboarding_guide'));
+    await tester.ensureVisible(guide);
+    await tester.tap(guide);
+    await tester.pumpAndSettle();
     expect(find.text('Play'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding_next')));

@@ -6,7 +6,7 @@ import 'support/wait_for_board_artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:ludo_lovers/features/game/domain/ludo_turn_engine.dart';
+import 'package:ludo_lovers/src/features/match/match_turn_presenter.dart';
 import 'package:ludo_lovers/features/game/presentation/widgets/beveled_3d_dice.dart';
 import 'package:ludo_lovers/src/features/match/match_command_controller.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
@@ -62,7 +62,7 @@ void main() {
     addTearDown(track.dispose);
     track.execute(track.buildRoll(value: 2, isAi: false, aiSeed: 1));
     expect(track.turns.settleDice(), isNull);
-    expect(track.turns.snapshot.phase, LudoTurnPhase.awaitingBoardTap);
+    expect(track.turns.snapshot.phase, MatchTurnPhase.awaitingBoardTap);
   });
   test('third six retains its accepted face/player until presentation settles',
       () {
@@ -79,12 +79,12 @@ void main() {
     expect(result.events.whereType<ConsecutiveSixPenalty>(), hasLength(1));
     expect(c.game.activePlayer, PlayerColor.green);
     expect(c.turns.snapshot.presentedPlayer, PlayerColor.orange);
-    expect(c.turns.snapshot.phase, LudoTurnPhase.rolling);
+    expect(c.turns.snapshot.phase, MatchTurnPhase.rolling);
     final unchanged = c.turns.snapshot;
     expect(c.execute(cmd).accepted, isFalse);
     expect(identical(c.turns.snapshot, unchanged), isTrue);
     c.turns.settleDice();
-    expect(c.turns.snapshot.phase, LudoTurnPhase.awaitingRoll);
+    expect(c.turns.snapshot.phase, MatchTurnPhase.awaitingRoll);
     expect(c.turns.snapshot.presentedPlayer, PlayerColor.green);
   });
   test('every active seat rolls before a no-move pass; no silent skip', () {
@@ -98,7 +98,7 @@ void main() {
       final result = c.execute(c.buildRoll(value: 1, isAi: false, aiSeed: 1));
       expect(result.events.whereType<DiceRolled>().single.player, player);
       c.turns.settleDice();
-      expect(c.turns.snapshot.phase, LudoTurnPhase.noMovesPass);
+      expect(c.turns.snapshot.phase, MatchTurnPhase.noMovesPass);
       expect(c.execute(c.buildPass()).accepted, isTrue);
       c.turns.completeMovement();
     }
@@ -214,21 +214,21 @@ void main() {
       ),
     );
     addTearDown(c.dispose);
-    final phases = <LudoTurnPhase>[];
+    final phases = <MatchTurnPhase>[];
     c.turns.addListener((s) => phases.add(s.phase), fireImmediately: false);
     c.execute(c.buildRoll(value: 2, isAi: false, aiSeed: 1));
     c.turns.settleDice();
     c.execute(c.buildMove(0));
     c.turns.completeMovement();
     expect(phases, [
-      LudoTurnPhase.rolling,
-      LudoTurnPhase.evaluatingMoves,
-      LudoTurnPhase.awaitingBoardTap,
-      LudoTurnPhase.animatingPawn,
-      LudoTurnPhase.resolveTileEvent,
-      LudoTurnPhase.checkVictory,
-      LudoTurnPhase.nextTurn,
-      LudoTurnPhase.awaitingRoll,
+      MatchTurnPhase.rolling,
+      MatchTurnPhase.evaluatingMoves,
+      MatchTurnPhase.awaitingBoardTap,
+      MatchTurnPhase.animatingPawn,
+      MatchTurnPhase.resolveTileEvent,
+      MatchTurnPhase.checkVictory,
+      MatchTurnPhase.nextTurn,
+      MatchTurnPhase.awaitingRoll,
     ]);
     expect(c.game.stateVersion, 2);
   });

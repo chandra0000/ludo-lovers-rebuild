@@ -1,3 +1,7 @@
+import '../../game/domain/ludo_game.dart';
+import '../../game/domain/mode_registry.dart';
+import '../../game/domain/feedback_preferences.dart';
+import 'match_feedback_settings.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_typography.dart';
 
@@ -105,4 +109,50 @@ class MatchDialogs {
           ],
         ),
       );
+  static void showRules(BuildContext context, LudoGame game) {
+        final profile = game.ruleProfile;
+        final summary =
+            '${ModeRegistry.definition(game.configuration.mode).description}\n\n'
+            'Profile: ${profile.id}@${profile.version}. Exact finish required.\n'
+            'Bonus on six: ${profile.extraTurnOnSix ? 'yes' : 'no'}; '
+            'capture: ${profile.extraTurnOnCapture ? 'yes' : 'no'}; '
+            'finish: ${profile.extraTurnOnFinish ? 'yes' : 'no'}.\n'
+            'Third-six forfeiture: ${profile.threeConsecutiveSixesPenalty ? 'yes' : 'no'}.\n'
+            '${game.configuration.isTeamUp ? 'All eight team pawns must finish. Friendly losses do not earn capture bonuses.' : 'Finish ${game.configuration.finishTarget} pawns to win.'}';
+        showDialog<void>(
+          context: context,
+          builder: (dialog) => Theme(
+            data: ThemeData.dark(),
+            child: AlertDialog(
+              title: const Text('Match rules'),
+              content: SingleChildScrollView(child: Text(summary)),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialog).pop(),
+                  child: const Text('CLOSE'),
+                ),
+              ],
+            ),
+          ),
+        );
+  }
+
+  static void showFeedback(
+    BuildContext context, {
+    required FeedbackPreferences value,
+    required ValueChanged<FeedbackPreferences> onChanged,
+  }) {
+        showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: const Color(0xFF17120B),
+          builder: (_) => Theme(
+            data: ThemeData.dark(),
+            child: MatchFeedbackSettings(
+              value: value,
+              onChanged: onChanged,
+            ),
+          ),
+        );
+  }
+
 }

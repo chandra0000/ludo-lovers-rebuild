@@ -1,6 +1,7 @@
+import '../../game/application/match_command_factory.dart';
 import '../../game/application/match_session.dart';
 import '../../game/domain/ludo_game.dart';
-import '../../../features/game/domain/ludo_turn_engine.dart';
+import 'match_turn_presenter.dart';
 
 /// Owns command orchestration without duplicating the authoritative game state.
 ///
@@ -8,9 +9,9 @@ import '../../../features/game/domain/ludo_turn_engine.dart';
 /// state transition is produced exclusively by [MatchSession.execute].
 class MatchCommandController {
   MatchCommandController(MatchSession session)
-      : turns = LudoTurnEngine(session);
+      : turns = MatchTurnPresenter(session);
 
-  final LudoTurnEngine turns;
+  final MatchTurnPresenter turns;
 
   MatchSession get session => turns.session;
   LudoGame get game => session.game;
@@ -23,30 +24,27 @@ class MatchCommandController {
     required int aiSeed,
   }) {
     final prefix = isAi ? 'ai-$aiSeed' : 'match';
-    return RollDiceCommand(
-      matchId: session.matchId,
-      actorId: session.actorFor(game.activePlayer),
-      expectedStateVersion: game.stateVersion,
+    return MatchCommandFactory.roll(
+      session: session,
+      player: game.activePlayer,
       commandId: '$prefix-${game.stateVersion}-roll',
       value: value,
     );
   }
 
   MovePawnCommand buildMove(int pawnIndex) {
-    return MovePawnCommand(
-      matchId: session.matchId,
-      actorId: session.actorFor(game.activePlayer),
-      expectedStateVersion: game.stateVersion,
+    return MatchCommandFactory.move(
+      session: session,
+      player: game.activePlayer,
       commandId: 'match-${game.stateVersion}-move-$pawnIndex',
       pawnIndex: pawnIndex,
     );
   }
 
   PassTurnCommand buildPass() {
-    return PassTurnCommand(
-      matchId: session.matchId,
-      actorId: session.actorFor(game.activePlayer),
-      expectedStateVersion: game.stateVersion,
+    return MatchCommandFactory.pass(
+      session: session,
+      player: game.activePlayer,
       commandId: 'match-${game.stateVersion}-pass',
     );
   }

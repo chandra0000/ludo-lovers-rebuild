@@ -1,10 +1,10 @@
 import 'package:riverpod/riverpod.dart';
 
-import '../../../src/game/application/match_session.dart';
-import '../../../src/game/domain/ludo_game.dart';
-import '../../../src/game/domain/player_color.dart';
+import '../../game/application/match_session.dart';
+import '../../game/domain/ludo_game.dart';
+import '../../game/domain/player_color.dart';
 
-enum LudoTurnPhase {
+enum MatchTurnPhase {
   awaitingRoll,
   rolling,
   evaluatingMoves,
@@ -18,39 +18,39 @@ enum LudoTurnPhase {
 }
 
 /// Immutable presentation state over the sole authoritative MatchSession.
-class LudoTurnState {
-  const LudoTurnState(this.session, this.phase, this.presentedPlayer);
+class MatchTurnPresentationState {
+  const MatchTurnPresentationState(this.session, this.phase, this.presentedPlayer);
   final MatchSession session;
-  final LudoTurnPhase phase;
+  final MatchTurnPhase phase;
   final PlayerColor presentedPlayer;
   bool get isInputLocked =>
-      phase != LudoTurnPhase.awaitingRoll &&
-      phase != LudoTurnPhase.awaitingBoardTap;
+      phase != MatchTurnPhase.awaitingRoll &&
+      phase != MatchTurnPhase.awaitingBoardTap;
 }
 
 /// Riverpod-compatible coordinator; all rule decisions stay in MatchSession.
 /// Timers/tickers live in the existing lifecycle-safe presentation controllers.
-class LudoTurnEngine extends StateNotifier<LudoTurnState> {
-  LudoTurnEngine(MatchSession session)
+class MatchTurnPresenter extends StateNotifier<MatchTurnPresentationState> {
+  MatchTurnPresenter(MatchSession session)
       : super(
-          LudoTurnState(
+          MatchTurnPresentationState(
             session,
             _restoredPhase(session),
             session.game.activePlayer,
           ),
         );
 
-  static LudoTurnPhase _restoredPhase(MatchSession s) => s.game.winner != null
-      ? LudoTurnPhase.completed
+  static MatchTurnPhase _restoredPhase(MatchSession s) => s.game.winner != null
+      ? MatchTurnPhase.completed
       : s.game.diceValue == null
-          ? LudoTurnPhase.awaitingRoll
-          : LudoTurnPhase.evaluatingMoves;
+          ? MatchTurnPhase.awaitingRoll
+          : MatchTurnPhase.evaluatingMoves;
 
-  LudoTurnState get snapshot => state;
+  MatchTurnPresentationState get snapshot => state;
   MatchSession get session => state.session;
 
-  void _phase(LudoTurnPhase phase, [PlayerColor? player]) {
-    state = LudoTurnState(session, phase, player ?? state.presentedPlayer);
+  void _phase(MatchTurnPhase phase, [PlayerColor? player]) {
+    state = MatchTurnPresentationState(session, phase, player ?? state.presentedPlayer);
   }
 
   MatchCommandResult execute(MatchCommand command) {
@@ -58,13 +58,13 @@ class LudoTurnEngine extends StateNotifier<LudoTurnState> {
     if (!result.accepted) return result;
     final rolls = result.events.whereType<DiceRolled>();
     final moves = result.events.whereType<PawnMoved>();
-    state = LudoTurnState(
+    state = MatchTurnPresentationState(
       result.session,
       rolls.isNotEmpty
-          ? LudoTurnPhase.rolling
+          ? MatchTurnPhase.rolling
           : moves.isNotEmpty
-              ? LudoTurnPhase.animatingPawn
-              : LudoTurnPhase.nextTurn,
+              ? MatchTurnPhase.animatingPawn
+              : MatchTurnPhase.nextTurn,
       rolls.isNotEmpty ? rolls.first.player : state.presentedPlayer,
     );
     return result;
@@ -72,7 +72,7 @@ class LudoTurnEngine extends StateNotifier<LudoTurnState> {
 
   /// Returns an equivalent automatic choice, never independently legalizes it.
   int? settleDice() {
-    _phase(LudoTurnPhase.evaluatingMoves);
+    _phase(MatchTurnPhase.evaluatingMoves);
     final game = session.game;
     if (game.diceValue == null) {
       completeMovement();
@@ -80,10 +80,10 @@ class LudoTurnEngine extends StateNotifier<LudoTurnState> {
     }
     final legal = game.legalPawnIndices();
     if (legal.isEmpty) {
-      _phase(LudoTurnPhase.noMovesPass);
+      _phase(MatchTurnPhase.noMovesPass);
       return null;
     }
-    _phase(LudoTurnPhase.awaitingBoardTap);
+    _phase(MatchTurnPhase.awaitingBoardTap);
     if (legal.length == 1) return legal.single;
     if (game.diceValue == 6 &&
         legal.every((i) => game.currentPlayer.pawnProgress[i] == -1)) {
@@ -93,18 +93,18 @@ class LudoTurnEngine extends StateNotifier<LudoTurnState> {
   }
 
   void completeMovement() {
-    _phase(LudoTurnPhase.resolveTileEvent);
-    _phase(LudoTurnPhase.checkVictory);
+    _phase(MatchTurnPhase.resolveTileEvent);
+    _phase(MatchTurnPhase.checkVictory);
     if (session.game.winner != null) {
-      _phase(LudoTurnPhase.completed, session.game.winner);
+      _phase(MatchTurnPhase.completed, session.game.winner);
     } else {
-      _phase(LudoTurnPhase.nextTurn, session.game.activePlayer);
-      _phase(LudoTurnPhase.awaitingRoll);
+      _phase(MatchTurnPhase.nextTurn, session.game.activePlayer);
+      _phase(MatchTurnPhase.awaitingRoll);
     }
   }
 
   void reset(MatchSession session) {
-    state = LudoTurnState(
+    state = MatchTurnPresentationState(
       session,
       _restoredPhase(session),
       session.game.activePlayer,
