@@ -41,7 +41,11 @@ void main() {
       // point. The interaction suite verifies the actual lobby route separately.
       unawaited(
         Navigator.of(tester.element(find.byType(HomeScreen))).push<void>(
-          MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+          MaterialPageRoute<void>(
+            builder: (routeContext) => OnboardingScreen(
+              onComplete: () => Navigator.of(routeContext).pop(),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();

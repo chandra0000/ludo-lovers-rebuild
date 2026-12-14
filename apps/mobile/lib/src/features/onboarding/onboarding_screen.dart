@@ -2,13 +2,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/app_typography.dart';
-import '../home/home_screen.dart';
 import '../match/royal_backdrop.dart';
 
 /// Optional, replayable guidance. Startup continues directly to the lobby.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, this.onComplete, this.saveCompletion});
-  final VoidCallback? onComplete;
+  const OnboardingScreen({
+    super.key,
+    required this.onComplete,
+    this.saveCompletion,
+  });
+  final VoidCallback onComplete;
   final Future<bool> Function()? saveCompletion;
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -69,13 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   void _leave() {
     if (_completed) return;
     _completed = true;
-    if (widget.onComplete case final onComplete?) {
-      onComplete();
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
-      );
-    }
+    widget.onComplete();
   }
 
   void _goTo(int page) {

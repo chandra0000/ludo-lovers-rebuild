@@ -2,42 +2,64 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/architecture_import_graph.dart';
+
 void main() {
-  test('domain and session cannot depend on Flutter, plugins or presentation',
+  test('pure engine directives exclude platform and presentation dependencies',
       () {
-    final domain = Directory('lib/src/game/domain').absolute.uri;
-    final application = Directory('lib/src/game/application').absolute.uri;
-    final directives = RegExp(
-      r'''^\s*(?:import|export|part)\s+['"]([^'"]+)['"]''',
-      multiLine: true,
+    expect(
+      ArchitectureImportGraph.read(Directory('lib')).engineViolations(),
+      isEmpty,
     );
-    for (final root in [domain, application]) {
-      for (final file in Directory.fromUri(root)
-          .listSync(recursive: true, followLinks: false)
-          .whereType<File>()
-          .where((file) => file.path.endsWith('.dart'))) {
-        for (final directive
-            in directives.allMatches(file.readAsStringSync())) {
-          final target = directive.group(1)!;
-          if (target.startsWith('dart:') ||
-              target == 'package:characters/characters.dart') {
-            continue;
-          }
-          expect(
-            target.startsWith('package:'),
-            isFalse,
-            reason: '${file.path} imports a platform/package dependency',
-          );
-          final resolved = file.absolute.uri.resolve(target).toString();
-          expect(
-            resolved.startsWith(domain.toString()) ||
-                (root == application &&
-                    resolved.startsWith(application.toString())),
-            isTrue,
-            reason: '${file.path} depends outside its engine layer: $target',
-          );
-        }
-      }
-    }
+  });
+
+  test('production imports and exports have no circular dependencies', () {
+    expect(ArchitectureImportGraph.read(Directory('lib')).cycles(), isEmpty);
+  });
+
+  for (final directive in [
+    "import 'dart:ui';",
+    "export 'dart:ui';",
+    "import 'dart:math' if (dart.library.ui) 'package:flutter/widgets.dart';",
+    "export 'dart:math' if (dart.library.ui) 'package:flame/game.dart';",
+    "import 'package:ludo_lovers/src/features/home/home_screen.dart';",
+    "part '../../features/home/view.dart';",
+    "import '../../../../outside.dart';",
+  ]) {
+    test('boundary guard rejects $directive', () {
+      final graph =
+          ArchitectureImportGraph({'src/game/domain/example.dart': directive});
+      expect(graph.engineViolations(), hasLength(1));
+    });
+  }
+
+  test('comments and strings cannot create fake dependencies', () {
+    final graph = ArchitectureImportGraph({
+      'src/game/domain/example.dart': '''
+// import 'package:flutter/widgets.dart';
+import 'dart:math';
+const text = "export 'dart:ui';";
+''',
+    });
+    expect(graph.engineViolations(), isEmpty);
+  });
+
+  test('cycle guard follows package aliases and conditional export branches',
+      () {
+    final graph = ArchitectureImportGraph({
+      'a.dart': "import 'package:ludo_lovers/b.dart';",
+      'b.dart': "export 'dart:math' if (dart.library.ui) 'a.dart';",
+    });
+    expect(graph.cycles(), [
+      ['a.dart', 'b.dart', 'a.dart'],
+    ]);
+  });
+
+  test('part ownership does not produce a false import cycle', () {
+    final graph = ArchitectureImportGraph({
+      'a.dart': "part 'part.dart';",
+      'part.dart': "part of 'a.dart';",
+    });
+    expect(graph.cycles(), isEmpty);
   });
 }

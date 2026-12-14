@@ -17,6 +17,7 @@ dependencies:
   audioplayers: ^6.5.1
 
 dev_dependencies:
+  analyzer: 7.7.1
   integration_test:
     sdk: flutter
   flutter_test:

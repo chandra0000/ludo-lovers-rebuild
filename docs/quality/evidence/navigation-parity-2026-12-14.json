@@ -1,0 +1,151 @@
+{
+  "baselineCommit": "f984d3676644cb00dd8e7267a133cea77d09e29f",
+  "baselineTreeIdenticalToMain": "227f20d353da1a729fb91a747a736d8e84bf69a7",
+  "method": "Actual Flutter widget captures; bundled Cinzel/Nunito and SDK Material fonts; RGBA pixel comparison",
+  "captures": [
+    {
+      "before": "ux-before-guide-1-320x640.png",
+      "after": "ux-after-guide-1-320x640.png",
+      "width": 320,
+      "height": 640,
+      "differentPixels": 0,
+      "beforeSha256": "20f46fade208a5223b822b5aa36a9ab25f5b236f4107a814a1648c69b810a4a1",
+      "afterSha256": "20f46fade208a5223b822b5aa36a9ab25f5b236f4107a814a1648c69b810a4a1"
+    },
+    {
+      "before": "ux-before-guide-1-360x800.png",
+      "after": "ux-after-guide-1-360x800.png",
+      "width": 360,
+      "height": 800,
+      "differentPixels": 0,
+      "beforeSha256": "eb4dd396fa403e7c1080043a4aa667114b3ebea99f13fcd2387db2efceea03be",
+      "afterSha256": "eb4dd396fa403e7c1080043a4aa667114b3ebea99f13fcd2387db2efceea03be"
+    },
+    {
+      "before": "ux-before-guide-1-393x873.png",
+      "after": "ux-after-guide-1-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "2e96b78b84b4f040cfca067da72f8d8147a0d25333408d067071879f411fb67f",
+      "afterSha256": "2e96b78b84b4f040cfca067da72f8d8147a0d25333408d067071879f411fb67f"
+    },
+    {
+      "before": "ux-before-guide-1-430x932.png",
+      "after": "ux-after-guide-1-430x932.png",
+      "width": 430,
+      "height": 932,
+      "differentPixels": 0,
+      "beforeSha256": "65c27d5a04c95c8a3a36ed41699f02d82ac067488475a7fb27e650b3c65fba23",
+      "afterSha256": "65c27d5a04c95c8a3a36ed41699f02d82ac067488475a7fb27e650b3c65fba23"
+    },
+    {
+      "before": "ux-before-guide-2-320x640.png",
+      "after": "ux-after-guide-2-320x640.png",
+      "width": 320,
+      "height": 640,
+      "differentPixels": 0,
+      "beforeSha256": "daae7df014799255d842c43d5f23d5b4f9c0a9fbb872579c2a06ebb73521c525",
+      "afterSha256": "daae7df014799255d842c43d5f23d5b4f9c0a9fbb872579c2a06ebb73521c525"
+    },
+    {
+      "before": "ux-before-guide-2-360x800.png",
+      "after": "ux-after-guide-2-360x800.png",
+      "width": 360,
+      "height": 800,
+      "differentPixels": 0,
+      "beforeSha256": "468a60fdc3753f77f7769905f3f2a32b750858e384c59c8978ba9426cb53d8f4",
+      "afterSha256": "468a60fdc3753f77f7769905f3f2a32b750858e384c59c8978ba9426cb53d8f4"
+    },
+    {
+      "before": "ux-before-guide-2-393x873.png",
+      "after": "ux-after-guide-2-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "1a048c8d7bbe9785c23e11d55bdf0017aadcc172a81ff0d5ff96d5cfdba13d11",
+      "afterSha256": "1a048c8d7bbe9785c23e11d55bdf0017aadcc172a81ff0d5ff96d5cfdba13d11"
+    },
+    {
+      "before": "ux-before-guide-2-430x932.png",
+      "after": "ux-after-guide-2-430x932.png",
+      "width": 430,
+      "height": 932,
+      "differentPixels": 0,
+      "beforeSha256": "a9fa6355c2f5d68a5265037acb60e3cc113ff34ffb308f8f5c52c27dedab94e6",
+      "afterSha256": "a9fa6355c2f5d68a5265037acb60e3cc113ff34ffb308f8f5c52c27dedab94e6"
+    },
+    {
+      "before": "ux-before-guide-3-320x640.png",
+      "after": "ux-after-guide-3-320x640.png",
+      "width": 320,
+      "height": 640,
+      "differentPixels": 0,
+      "beforeSha256": "b78552824a74ebf4daf92c12570b47daaa8d6d34bc0135bb23b73f6191b9b49c",
+      "afterSha256": "b78552824a74ebf4daf92c12570b47daaa8d6d34bc0135bb23b73f6191b9b49c"
+    },
+    {
+      "before": "ux-before-guide-3-360x800.png",
+      "after": "ux-after-guide-3-360x800.png",
+      "width": 360,
+      "height": 800,
+      "differentPixels": 0,
+      "beforeSha256": "6346cd876b07895c18b849de6413a988ce41731ab0ab36550f01c194ab606be1",
+      "afterSha256": "6346cd876b07895c18b849de6413a988ce41731ab0ab36550f01c194ab606be1"
+    },
+    {
+      "before": "ux-before-guide-3-393x873.png",
+      "after": "ux-after-guide-3-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "cd01e89f72dc725bcdb518a7e397e72a0e99d7e82de4b5600e2a8dcd2a763a09",
+      "afterSha256": "cd01e89f72dc725bcdb518a7e397e72a0e99d7e82de4b5600e2a8dcd2a763a09"
+    },
+    {
+      "before": "ux-before-guide-3-430x932.png",
+      "after": "ux-after-guide-3-430x932.png",
+      "width": 430,
+      "height": 932,
+      "differentPixels": 0,
+      "beforeSha256": "3fb230d10179b8f3c190209a2c275e75b34f6dba52d2a37f6551015253899842",
+      "afterSha256": "3fb230d10179b8f3c190209a2c275e75b34f6dba52d2a37f6551015253899842"
+    },
+    {
+      "before": "ux-before-home-320x640.png",
+      "after": "ux-after-home-320x640.png",
+      "width": 320,
+      "height": 640,
+      "differentPixels": 0,
+      "beforeSha256": "6af477a2b0daf6ecaae08be9868918a1eed9731fffc91aa3061cc0831630b3df",
+      "afterSha256": "6af477a2b0daf6ecaae08be9868918a1eed9731fffc91aa3061cc0831630b3df"
+    },
+    {
+      "before": "ux-before-home-360x800.png",
+      "after": "ux-after-home-360x800.png",
+      "width": 360,
+      "height": 800,
+      "differentPixels": 0,
+      "beforeSha256": "c7b6702ff206957fafdfb164944a140c3f7360e535025e9592f0bb994632ca5a",
+      "afterSha256": "c7b6702ff206957fafdfb164944a140c3f7360e535025e9592f0bb994632ca5a"
+    },
+    {
+      "before": "ux-before-home-393x873.png",
+      "after": "ux-after-home-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "babc9b4b791a74f51eccda8aa999d6040c1b42a8bcedf84fcd79332d411217e9",
+      "afterSha256": "babc9b4b791a74f51eccda8aa999d6040c1b42a8bcedf84fcd79332d411217e9"
+    },
+    {
+      "before": "ux-before-home-430x932.png",
+      "after": "ux-after-home-430x932.png",
+      "width": 430,
+      "height": 932,
+      "differentPixels": 0,
+      "beforeSha256": "186152db30863b522e4b813fd0705b0312268303c791e9e6c880834b2dc96f9d",
+      "afterSha256": "186152db30863b522e4b813fd0705b0312268303c791e9e6c880834b2dc96f9d"
+    }
+  ]
+}
