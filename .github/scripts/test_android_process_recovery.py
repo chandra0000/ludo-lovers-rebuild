@@ -15,7 +15,7 @@ def snapshot(count=2, dice=6):
     config = dict(id='local-current', version=2, activePlayers=roster)
     return dict(schemaVersion=4, configuration=config, aiPlayers=[], profiles=['stable identity'],
                 game=dict(configuration=config, winner=None, activePlayer='orange',
-                          players=[dict(pawnProgress=[-1] * 4) for _ in range(4)],
+                          players=[dict(color=c, pawnProgress=[-1] * 4) for c in roster],
                           stateVersion=1, appliedCommandIds=['match-0-roll'], diceValue=dice))
 
 
@@ -92,6 +92,30 @@ class RecoveryContractTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 require_disposable_emulator(serial, qemu)
 
+    def test_v5_continuation_rejects_absorbing_and_unknown_states(self):
+        value = snapshot()
+        value['schemaVersion'] = 5
+        value['humanDiceState'] = dict(algorithm='dart-vm-mwc@1', low=1, high=1)
+        def decode(data):
+            import xml.etree.ElementTree as ET
+            root = ET.Element('map')
+            ET.SubElement(root, 'string', name='flutter.saved_local_match_v1').text = json.dumps(data)
+            return decode_preferences(ET.tostring(root, encoding='unicode'))
+        self.assertEqual(value, decode(value))
+        for low, high in [(0, 0), (0xffffffff, 0xffffda60), (1, 0xffffffff)]:
+            bad = copy.deepcopy(value)
+            bad['humanDiceState'].update(low=low, high=high)
+            with self.assertRaises(ValueError):
+                decode(bad)
+        bad = copy.deepcopy(value)
+        bad['humanDiceState']['algorithm'] = 'unknown'
+        with self.assertRaises(ValueError):
+            decode(bad)
+        bad = copy.deepcopy(value)
+        bad['humanDiceState']['low'] = 2
+        with self.assertRaises(AssertionError):
+            unchanged_match(value, bad, 2)
+
     def test_native_xml_is_required(self):
         value = snapshot()
         xml = '<map><string name="flutter.saved_local_match_v1">' + json.dumps(value) + '</string></map>'
@@ -109,6 +133,30 @@ class RecoveryContractTest(unittest.TestCase):
                                  activePlayer=before['configuration']['activePlayers'][1],
                                  appliedCommandIds=['match-0-roll', 'match-1-pass'])
             self.assertEqual('one-authorized-no-move-pass', unchanged_match(before, after, count))
+
+    def test_pending_six_may_deploy_only_first_equivalent_pawn_once(self):
+        for count in [2, 3]:
+            before = snapshot(count, 6)
+            after = copy.deepcopy(before)
+            after['game'].update(stateVersion=2, diceValue=None,
+                                 appliedCommandIds=['match-0-roll', 'match-1-move-0'])
+            after['game']['players'][0]['pawnProgress'][0] = 0
+            self.assertEqual('one-authorized-yard-release', unchanged_match(before, after, count))
+            self.assertEqual('identical', unchanged_match(after, copy.deepcopy(after), count))
+            for mutate in [
+                lambda s: s['game']['players'][0].update(pawnProgress=[1, -1, -1, -1]),
+                lambda s: s['game']['players'][1].update(pawnProgress=[0, -1, -1, -1]),
+                lambda s: s['game'].update(activePlayer='magenta'),
+                lambda s: s['game'].update(appliedCommandIds=['match-0-roll', 'match-1-move-1']),
+            ]:
+                invalid = copy.deepcopy(after)
+                mutate(invalid)
+                with self.assertRaises(AssertionError):
+                    unchanged_match(before, invalid, count)
+            wrong_roll = copy.deepcopy(before)
+            wrong_roll['game']['diceValue'] = 3
+            with self.assertRaises(AssertionError):
+                unchanged_match(wrong_roll, after, count)
 
     def test_illegal_recovery_mutations_fail(self):
         before = snapshot()

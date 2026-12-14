@@ -5,6 +5,7 @@ import '../ludo_game.dart';
 import '../player_color.dart';
 import '../match_player_profile.dart';
 import '../match_configuration.dart';
+import 'local_dice_state.dart';
 
 /// Stores one local match so the app can recover after backgrounding or
 /// process recreation. This is local-device persistence, not cloud sync.
@@ -15,7 +16,9 @@ class SavedMatch {
     required this.aiSeed,
     this.aiDifficulty = LudoAiDifficulty.medium,
     List<MatchPlayerProfile>? profiles,
+    LocalDiceState? humanDiceState,
   })  : aiPlayers = Set<PlayerColor>.unmodifiable(aiPlayers),
+        humanDiceState = humanDiceState ?? LocalDiceState.seeded(aiSeed),
         profiles = MatchPlayerProfile.roster(
           profiles ?? MatchPlayerProfile.local(aiPlayers: aiPlayers),
           aiPlayers: aiPlayers,
@@ -26,9 +29,11 @@ class SavedMatch {
   final int aiSeed;
   final LudoAiDifficulty aiDifficulty;
   final List<MatchPlayerProfile> profiles;
+  final LocalDiceState humanDiceState;
 
   Map<String, Object?> toJson() => {
-        'schemaVersion': 4,
+        'schemaVersion': 5,
+        'humanDiceState': humanDiceState.toJson(),
         'configuration': game.configuration.toJson(),
         'profiles': profiles.map((profile) => profile.toJson()).toList(),
         'game': game.toSnapshot(),
@@ -42,7 +47,8 @@ class SavedMatch {
     if ((schemaVersion != 1 &&
             schemaVersion != 2 &&
             schemaVersion != 3 &&
-            schemaVersion != 4) ||
+            schemaVersion != 4 &&
+            schemaVersion != 5) ||
         json['game'] is! Map<String, dynamic> ||
         json['aiPlayers'] is! List ||
         json['aiSeed'] is! int ||
@@ -70,7 +76,7 @@ class SavedMatch {
     );
     final game = LudoGame.fromSnapshot(json['game'] as Map<String, dynamic>);
     if (aiPlayers.any((c) => !game.configuration.activePlayers.contains(c)) ||
-        (schemaVersion == 4 &&
+        (schemaVersion >= 4 &&
             jsonEncode(
                   MatchConfiguration.fromJson(json['configuration']).toJson(),
                 ) !=
@@ -84,6 +90,11 @@ class SavedMatch {
       aiPlayers: Set<PlayerColor>.unmodifiable(aiPlayers),
       aiSeed: json['aiSeed'] as int,
       aiDifficulty: difficulty,
+      // Legacy envelopes never recorded RNG position. Retain their previous
+      // first-restore seed behavior; subsequent v5 saves continue exactly.
+      humanDiceState: schemaVersion == 5
+          ? LocalDiceState.fromJson(json['humanDiceState'])
+          : LocalDiceState.seeded(json['aiSeed'] as int),
       profiles: schemaVersion >= 3
           ? (json['profiles'] as List).map((value) {
               if (value is! Map<String, dynamic>) {

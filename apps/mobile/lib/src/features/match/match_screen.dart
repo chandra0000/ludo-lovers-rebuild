@@ -7,6 +7,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../game/application/match_session.dart';
+import '../../game/application/local_dice_sequence.dart';
+import '../../game/domain/persistence/local_dice_state.dart';
 import '../../game/domain/ai/seeded_ludo_ai.dart';
 import '../../game/domain/ludo_game.dart';
 import '../../game/domain/match_player_profile.dart';
@@ -49,6 +51,7 @@ class MatchScreen extends StatefulWidget {
     this.aiPlayers = const {},
     this.aiSeed = 1,
     this.aiDifficulty = LudoAiDifficulty.medium,
+    this.initialDiceState,
     this.profiles,
     this.showDynamicProfiles = true,
     this.boardImage = const AssetImage(MatchBoardArtwork.assetPath),
@@ -75,6 +78,7 @@ class MatchScreen extends StatefulWidget {
   final Set<PlayerColor> aiPlayers;
   final int aiSeed;
   final LudoAiDifficulty aiDifficulty;
+  final LocalDiceState? initialDiceState;
 
   @override
   State<MatchScreen> createState() => _MatchScreenState();
@@ -108,7 +112,9 @@ class _MatchScreenState extends State<MatchScreen>
       _profiles.singleWhere((profile) => profile.color == color);
 
   LudoGame get _game => _matchController.game;
-  late final math.Random _random = math.Random(_aiSeed);
+  late final LocalDiceSequence _humanDice = LocalDiceSequence(
+    widget.initialDiceState ?? LocalDiceState.seeded(_aiSeed),
+  );
   late final MatchTurnCoordinator _turns = MatchTurnCoordinator(
     controller: _matchController,
     aiPlayers: _aiPlayers,
@@ -117,7 +123,7 @@ class _MatchScreenState extends State<MatchScreen>
     isActive: () => mounted && _canAct,
     movementBusy: () => _movementController.isAnimating,
     diceBusy: () => _isDiceAnimating,
-    rollHuman: () => widget.rollDice?.call() ?? _random.nextInt(6) + 1,
+    rollHuman: () => widget.rollDice?.call() ?? _humanDice.peek,
     execute: _applyCommand,
     onRollAccepted: _presentAcceptedRoll,
     onMoveAccepted: _presentAcceptedMove,
@@ -165,8 +171,7 @@ class _MatchScreenState extends State<MatchScreen>
     _resumeAcceptedTurn();
   }
 
-  late final MatchPersistenceController _persistence =
-      MatchPersistenceController(save: widget.saveMatch);
+  late final MatchPersistenceController _persistence;
   late final MatchAnimationLifecycle _animations = MatchAnimationLifecycle(
     vsync: this,
     onMovementTick: _handleMovementTick,
@@ -241,6 +246,7 @@ class _MatchScreenState extends State<MatchScreen>
   @override
   void initState() {
     super.initState();
+    _persistence = MatchPersistenceController(save: widget.saveMatch);
     _social.addListener(_onSocialFeedback);
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadFeedbackPreferences());
@@ -392,6 +398,9 @@ class _MatchScreenState extends State<MatchScreen>
   }
 
   MatchCommandResult _applyCommand(MatchCommand command) {
+    final generatedHumanRoll = command is RollDiceCommand &&
+        !_aiPlayers.contains(_game.activePlayer) &&
+        widget.rollDice == null;
     final result = _matchController.execute(command);
     if (!result.accepted) {
       debugPrint(
@@ -400,6 +409,7 @@ class _MatchScreenState extends State<MatchScreen>
       );
     }
     if (result.accepted) {
+      if (generatedHumanRoll) _humanDice.commit();
       unawaited(_persistMatch());
     }
     return result;
@@ -414,6 +424,7 @@ class _MatchScreenState extends State<MatchScreen>
       aiSeed: _aiSeed,
       aiDifficulty: _aiDifficulty,
       profiles: _profiles,
+      humanDiceState: _humanDice.state,
     );
     return _persistence.persist(snapshot);
   }

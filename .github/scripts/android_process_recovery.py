@@ -28,8 +28,14 @@ def decode_preferences(text):
     if len(entries) != 1:
         raise ValueError('Expected one actual native saved-match preference')
     value = json.loads(entries[0].text)
-    if value.get('schemaVersion') != 4 or not isinstance(value.get('game'), dict):
+    if value.get('schemaVersion') not in (4, 5) or not isinstance(value.get('game'), dict):
         raise ValueError('Unexpected native snapshot schema')
+    if value.get('schemaVersion') == 5:
+        rng = value.get('humanDiceState')
+        if (not isinstance(rng, dict) or rng.get('algorithm') != 'dart-vm-mwc@1' or
+            any(type(rng.get(k)) is not int or not 0 <= rng[k] <= 0xffffffff for k in ('low', 'high')) or
+            not 0 < ((rng['high'] << 32) | rng['low']) < ((0xffffda61 << 32) - 1)):
+            raise ValueError('Malformed native dice continuation')
     return value
 
 
@@ -77,44 +83,62 @@ def find_action(label, seconds=30, scroll=False, activate=True):
 
 
 def unchanged_match(before, after, count):
-    """Accept only unchanged recovery or one legitimate no-move pass after roll."""
+    """Only an identical restore or the one already-authorized initial action."""
+    if before.get('schemaVersion') == 5:
+        assert before.get('humanDiceState') == after.get('humanDiceState'), 'Recovery must not reroll or advance RNG'
     roster = ['orange', 'magenta'] if count == 2 else ['orange', 'green', 'magenta']
+    yard = [[-1] * 4 for _ in roster]
+    deployed = copy.deepcopy(yard)
+    deployed[0][0] = 0
     for snapshot in [before, after]:
         game = snapshot['game']
         assert snapshot['aiPlayers'] == [], 'This acceptance must use all-human seats'
         assert snapshot['configuration']['activePlayers'] == roster
         assert game['configuration'] == snapshot['configuration']
         assert game['winner'] is None
-        assert all(p['pawnProgress'] == [-1] * 4 for p in game['players'])
-        assert len(set(game['appliedCommandIds'])) == len(game['appliedCommandIds'])
-        assert sum(c.endswith('-roll') for c in game['appliedCommandIds']) == 1
+        assert [p['color'] for p in game['players']] == roster
+        positions = [p['pawnProgress'] for p in game['players']]
+        ids = game['appliedCommandIds']
+        assert len(set(ids)) == len(ids)
+        assert sum(c.endswith('-roll') for c in ids) == 1
         if game['stateVersion'] == 1:
+            assert positions == yard
             assert game['diceValue'] in range(1, 7)
             assert game['activePlayer'] == 'orange'
-            assert len(game['appliedCommandIds']) == 1
+            assert len(ids) == 1
         else:
             assert game['stateVersion'] == 2 and game['diceValue'] is None
-            assert game['activePlayer'] == roster[1]
-            assert len(game['appliedCommandIds']) == 2
-            assert sum(c.endswith('-pass') for c in game['appliedCommandIds']) == 1
+            assert len(ids) == 2
+            if positions == yard:
+                assert game['activePlayer'] == roster[1]
+                assert sum(c.endswith('-pass') for c in ids) == 1
+            else:
+                # A real six may deploy the first equivalent yard pawn before
+                # force-stop. This is existing current@1 behavior, not a reroll.
+                assert positions == deployed
+                assert game['activePlayer'] == 'orange'
+                assert sum(c.endswith('-move-0') for c in ids) == 1
     b, a = before['game'], after['game']
-    assert b['stateVersion'] in (1, 2), 'One real roll, at most its no-move pass'
+    assert b['stateVersion'] in (1, 2)
     assert len(b['appliedCommandIds']) == b['stateVersion']
     if a == b:
         assert before == after, 'Profiles/settings changed during recovery'
         return 'identical'
-    assert b['stateVersion'] == 1 and b['diceValue'] in range(1, 6)
-    assert a['stateVersion'] == 2 and a['diceValue'] is None
-    assert b['activePlayer'] == 'orange' and a['activePlayer'] == roster[1]
+    assert b['stateVersion'] == 1 and a['stateVersion'] == 2
+    assert b['activePlayer'] == 'orange' and b['diceValue'] in range(1, 7)
+    action = 'pass' if b['diceValue'] < 6 else 'move-0'
+    assert sum(c.endswith('-' + action) for c in a['appliedCommandIds']) == 1
     assert set(b['appliedCommandIds']).issubset(a['appliedCommandIds'])
-    assert len(a['appliedCommandIds']) == 2
-    assert sum(c.endswith('-roll') for c in a['appliedCommandIds']) == 1
-    assert sum(c.endswith('-pass') for c in a['appliedCommandIds']) == 1
+    if action == 'pass':
+        assert a['activePlayer'] == roster[1]
+    else:
+        assert a['activePlayer'] == 'orange'
+        assert [p['pawnProgress'] for p in a['players']] == deployed
     normalized = copy.deepcopy(after)
-    for key in ['stateVersion', 'diceValue', 'activePlayer', 'appliedCommandIds']:
+    for key in ['stateVersion', 'diceValue', 'activePlayer', 'appliedCommandIds', 'players']:
         normalized['game'][key] = b[key]
-    assert normalized == before, 'Unrelated state changed during automatic pass'
-    return 'one-authorized-no-move-pass'
+    assert normalized == before, 'Unrelated state changed during automatic action'
+    return 'one-authorized-no-move-pass' if action == 'pass' else 'one-authorized-yard-release'
 
 
 def validate_launch_receipt(receipt):
@@ -236,7 +260,7 @@ def run_count(count):
     launch()
     reach_home()
     find_action('RESUME SAVED MATCH')
-    # A pending non-six may legitimately auto-pass once after restoration.
+    # The accepted initial roll may complete its one pass or yard release.
     final = wait_snapshot(lambda s: s['game']['stateVersion'] >= stopped['game']['stateVersion'])
     # Prove the match UI is reachable without opening an obstructing chat sheet.
     find_action('Local Chat', activate=False)
@@ -269,6 +293,10 @@ def main():
         report['status'] = 'passed'
     except Exception as error:
         report['error'] = repr(error)
+        try:
+            report['lastSavedSnapshot'] = saved()
+        except Exception as snapshot_error:
+            report['snapshotDiagnosticError'] = repr(snapshot_error)
         try:
             native.screenshot('process-recovery-failure')
             nodes = native.ui_nodes()

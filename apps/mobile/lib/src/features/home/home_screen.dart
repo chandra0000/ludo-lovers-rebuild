@@ -102,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
         aiSeed: saved.aiSeed,
         profiles: saved.profiles,
         aiDifficulty: saved.aiDifficulty,
+        initialDiceState: saved.humanDiceState,
       ),
       onReturn: _loadSavedMatch,
     );

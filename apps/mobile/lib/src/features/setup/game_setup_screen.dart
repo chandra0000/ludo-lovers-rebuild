@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../theme/app_typography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,12 +21,15 @@ class GameSetupScreen extends StatefulWidget {
     this.initialPlayerCount = 4,
     this.preferComputer = false,
     this.aiPreferences = const AiDifficultyPreferences(),
+    this.seedFactory,
   });
   final MatchMode mode;
   final bool allowInternalModes;
   final int initialPlayerCount;
   final bool preferComputer;
   final AiDifficultyPreferences aiPreferences;
+  @visibleForTesting
+  final int Function()? seedFactory;
 
   @override
   State<GameSetupScreen> createState() => _GameSetupScreenState();
@@ -151,6 +155,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       allowInternal: widget.allowInternalModes,
     );
     final difficulty = _aiDifficulty;
+    final seed =
+        widget.seedFactory?.call() ?? math.Random.secure().nextInt(0x80000000);
     final profiles =
         MatchPlayerProfile.local(aiPlayers: aiPlayers, names: names);
     setState(() => _starting = true);
@@ -189,7 +195,7 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
           builder: (_) => MatchScreen(
             initialGame: configuredGame,
             aiPlayers: aiPlayers,
-            aiSeed: 20261110,
+            aiSeed: seed,
             aiDifficulty: difficulty,
             profiles: profiles,
           ),
