@@ -49,11 +49,11 @@ void main() {
   testWidgets(
     'home branding and primary action fit a compact phone',
     (tester) async {
-    // Dispose and drain storage while this widget test's scheduling zone lives.
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
+      // Dispose and drain storage while this widget test's scheduling zone lives.
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      });
 
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -445,11 +445,11 @@ void main() {
   testWidgets(
     'animates a released pawn through its route instead of teleporting',
     (tester) async {
-    // Dispose and drain storage while this widget test's scheduling zone lives.
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
+      // Dispose and drain storage while this widget test's scheduling zone lives.
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      });
 
       await tester.pumpWidget(
         MaterialApp(
@@ -487,11 +487,11 @@ void main() {
   testWidgets(
     'blocks a new dice roll until pawn movement animation completes',
     (tester) async {
-    // Dispose and drain storage while this widget test's scheduling zone lives.
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
+      // Dispose and drain storage while this widget test's scheduling zone lives.
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      });
 
       var rollCount = 0;
       await tester.pumpWidget(
@@ -630,11 +630,11 @@ void main() {
   testWidgets(
     'supports one, two, three and four human seat configurations',
     (tester) async {
-    // Dispose and drain storage while this widget test's scheduling zone lives.
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    });
+      // Dispose and drain storage while this widget test's scheduling zone lives.
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      });
 
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
