@@ -1,35 +1,54 @@
+import 'preferences_operation_queue.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/feedback_preferences.dart';
 
+/// One ordered preference boundary shared by lobby and match screen lifetimes.
 class FeedbackPreferencesStore {
   const FeedbackPreferencesStore();
   static const storageKey = 'game_feedback_preferences_v1';
 
-  Future<FeedbackPreferences> load() async {
-    final preferences = await SharedPreferences.getInstance();
-    final encoded = preferences.get(storageKey);
-    if (encoded == null) return const FeedbackPreferences();
-    if (encoded is! String) {
-      await preferences.remove(storageKey);
-      return const FeedbackPreferences();
-    }
-    try {
-      final json = jsonDecode(encoded);
-      if (json is! Map<String, dynamic>) {
-        throw const FormatException('Invalid feedback settings.');
-      }
-      return FeedbackPreferences.fromJson(json);
-    } on FormatException {
-      await preferences.remove(storageKey);
-      return const FeedbackPreferences();
-    }
-  }
+  Future<FeedbackPreferences> load() => PreferencesOperationQueue.run(() async {
+        final preferences = await SharedPreferences.getInstance();
+        // Other preference stores share the plugin cache. Read acknowledged state.
+        await preferences.reload();
+        final encoded = preferences.get(storageKey);
+        if (encoded == null) return const FeedbackPreferences();
+        if (encoded is String) {
+          try {
+            final json = jsonDecode(encoded);
+            if (json is! Map<String, dynamic>) {
+              throw const FormatException('Invalid feedback settings.');
+            }
+            return FeedbackPreferences.fromJson(json);
+          } on FormatException {
+            // Remove only malformed feedback data, retaining match/name settings.
+          }
+        }
+        try {
+          if (!await preferences.remove(storageKey)) {
+            throw StateError('Game feedback settings could not be removed.');
+          }
+        } catch (_) {
+          await preferences.reload();
+          rethrow;
+        }
+        return const FeedbackPreferences();
+      });
 
-  Future<void> save(FeedbackPreferences value) async {
-    final preferences = await SharedPreferences.getInstance();
-    if (!await preferences.setString(storageKey, jsonEncode(value.toJson()))) {
-      throw StateError('Game feedback settings could not be saved.');
-    }
-  }
+  Future<void> save(FeedbackPreferences value) =>
+      PreferencesOperationQueue.run(() async {
+        final preferences = await SharedPreferences.getInstance();
+        try {
+          if (!await preferences.setString(
+            storageKey,
+            jsonEncode(value.toJson()),
+          )) {
+            throw StateError('Game feedback settings could not be saved.');
+          }
+        } catch (_) {
+          await preferences.reload();
+          rethrow;
+        }
+      });
 }

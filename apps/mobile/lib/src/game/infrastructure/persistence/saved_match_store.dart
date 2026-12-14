@@ -1,3 +1,4 @@
+import 'preferences_operation_queue.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/persistence/saved_match.dart';
 
@@ -5,25 +6,7 @@ import '../../domain/persistence/saved_match.dart';
 class SavedMatchStore {
   const SavedMatchStore();
   static const _storageKey = 'saved_local_match_v1';
-  static Future<void>? _pending;
   static int _generation = 0;
-
-  static Future<T> _ordered<T>(Future<T> Function() operation) {
-    final previous = _pending;
-    final result =
-        previous == null ? operation() : previous.then((_) => operation());
-    late final Future<void> tail;
-    void release() {
-      if (identical(_pending, tail)) _pending = null;
-    }
-
-    tail = result.then<void>(
-      (_) => release(),
-      onError: (Object _, StackTrace __) => release(),
-    );
-    _pending = tail;
-    return result;
-  }
 
   /// New owners and explicit removal supersede late writes from older screens.
   Future<void> Function(SavedMatch) createWriter() {
@@ -33,7 +16,8 @@ class SavedMatchStore {
 
   Future<void> save(SavedMatch match) => _save(match, null);
 
-  Future<void> _save(SavedMatch match, int? writer) => _ordered(() async {
+  Future<void> _save(SavedMatch match, int? writer) =>
+      PreferencesOperationQueue.run(() async {
         final preferences = await SharedPreferences.getInstance();
         if (writer != null && writer != _generation) {
           throw StateError('Saved match writer was superseded');
@@ -48,7 +32,8 @@ class SavedMatchStore {
         }
       });
 
-  Future<SavedMatch?> load({bool refresh = false}) => _ordered(() async {
+  Future<SavedMatch?> load({bool refresh = false}) =>
+      PreferencesOperationQueue.run(() async {
         final preferences = await SharedPreferences.getInstance();
         if (refresh) await preferences.reload();
         final encoded = preferences.get(_storageKey);
@@ -71,7 +56,9 @@ class SavedMatchStore {
 
   Future<void> clear() {
     ++_generation;
-    return _ordered(() async => _remove(await SharedPreferences.getInstance()));
+    return PreferencesOperationQueue.run(
+      () async => _remove(await SharedPreferences.getInstance()),
+    );
   }
 
   Future<void> _remove(SharedPreferences preferences) async {
