@@ -88,7 +88,12 @@ void main() {
   testWidgets('optional onboarding next and get started complete the guide',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+    await tester.pumpWidget(const LudoLoversApp());
+    await tester.pumpAndSettle();
+    final guide = find.byKey(const Key('open_onboarding_guide'));
+    await tester.ensureVisible(guide);
+    await tester.tap(guide);
+    await tester.pumpAndSettle();
     expect(find.text('Play'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding_next')));

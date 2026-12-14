@@ -13,6 +13,7 @@ import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
 import 'home_storage_controller.dart';
 import 'home_storage_status.dart';
+import 'home_route_coordinator.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -33,9 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HomeStorageController _storage;
   SavedMatch? get _savedMatch => _storage.savedMatch;
   String? get _playerName => _storage.names[PlayerColor.orange];
-  bool _confirmingDiscard = false;
-  bool _openingResume = false;
-  bool _openingQuickStart = false;
+  final _routes = HomeRouteCoordinator();
   bool get _canResumeSaved =>
       _storage.ready &&
       _savedMatch != null &&
@@ -60,9 +59,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadPlayerName() => _storage.refreshNames();
 
   Future<void> _discardSavedMatch() async {
-    if (_confirmingDiscard || !_storage.ready) return;
-    _confirmingDiscard = true;
-    try {
+    if (!_storage.ready) return;
+    await _routes.open(() async {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -91,35 +89,27 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
       if (mounted && confirmed == true) await _storage.discard();
-    } finally {
-      _confirmingDiscard = false;
-    }
+    });
   }
 
   Future<void> _resumeSavedMatch() async {
-    if (!_canResumeSaved || _openingResume) return;
-    _openingResume = true;
+    if (!_canResumeSaved) return;
     final saved = _savedMatch!;
-    try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => MatchScreen(
-            initialGame: saved.game,
-            aiPlayers: saved.aiPlayers,
-            aiSeed: saved.aiSeed,
-            profiles: saved.profiles,
-            aiDifficulty: saved.aiDifficulty,
-          ),
-        ),
-      );
-      await _loadSavedMatch();
-    } finally {
-      _openingResume = false;
-    }
+    await _openRoute(
+      (_) => MatchScreen(
+        initialGame: saved.game,
+        aiPlayers: saved.aiPlayers,
+        aiSeed: saved.aiSeed,
+        profiles: saved.profiles,
+        aiDifficulty: saved.aiDifficulty,
+      ),
+      onReturn: _loadSavedMatch,
+    );
   }
 
   @override
   void dispose() {
+    _routes.dispose();
     _storage.removeListener(_storageChanged);
     _storage.dispose();
     super.dispose();
@@ -334,11 +324,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(48, 48),
                         ),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => LocalPlayGuideScreen(
-                              allowInternalModes: widget.allowInternalModes,
-                            ),
+                        onPressed: () => _openRoute(
+                          (_) => LocalPlayGuideScreen(
+                            allowInternalModes: widget.allowInternalModes,
                           ),
                         ),
                         icon: const Icon(Icons.help_outline),
@@ -427,30 +415,36 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openQuickStart() async {
-    if (_openingQuickStart) return;
-    _openingQuickStart = true;
-    try {
-      final navigator = Navigator.of(context);
-      await navigator.push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => OnboardingScreen(onComplete: () => navigator.pop()),
-        ),
-      );
-    } finally {
-      _openingQuickStart = false;
-    }
+    await _openRoute(
+      (routeContext) => OnboardingScreen(
+        onComplete: () => Navigator.of(routeContext).pop(),
+      ),
+    );
+  }
+
+  Future<void> _openRoute(
+    WidgetBuilder builder, {
+    Future<void> Function()? onReturn,
+  }) =>
+      _routes.open(() async {
+        if (!mounted) return;
+        await Navigator.of(context)
+            .push<void>(MaterialPageRoute<void>(builder: builder));
+        if (mounted) await onReturn?.call();
+      });
+
+  Future<void> _reloadLobby() async {
+    await Future.wait([_loadSavedMatch(), _loadPlayerName()]);
   }
 
   Future<void> _openModeSelection() async {
     if (!_storage.ready) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ModeSelectionScreen(
-          allowInternalModes: widget.allowInternalModes,
-        ),
+    await _openRoute(
+      (_) => ModeSelectionScreen(
+        allowInternalModes: widget.allowInternalModes,
       ),
+      onReturn: _reloadLobby,
     );
-    await Future.wait([_loadSavedMatch(), _loadPlayerName()]);
   }
 
   Future<void> _openSetup({
@@ -458,16 +452,14 @@ class _HomeScreenState extends State<HomeScreen> {
     bool computer = false,
   }) async {
     if (!_storage.ready) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GameSetupScreen(
-          mode: mode,
-          preferComputer: computer,
-          allowInternalModes: widget.allowInternalModes,
-        ),
+    await _openRoute(
+      (_) => GameSetupScreen(
+        mode: mode,
+        preferComputer: computer,
+        allowInternalModes: widget.allowInternalModes,
       ),
+      onReturn: _reloadLobby,
     );
-    await Future.wait([_loadSavedMatch(), _loadPlayerName()]);
   }
 
   Widget _modeTile(
