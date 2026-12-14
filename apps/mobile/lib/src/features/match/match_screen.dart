@@ -399,7 +399,8 @@ class _MatchScreenState extends State<MatchScreen>
 
   MatchCommandResult _applyCommand(MatchCommand command) {
     final generatedHumanRoll = command is RollDiceCommand &&
-        !_aiPlayers.contains(_game.activePlayer) && widget.rollDice == null;
+        !_aiPlayers.contains(_game.activePlayer) &&
+        widget.rollDice == null;
     final result = _matchController.execute(command);
     if (!result.accepted) {
       debugPrint(

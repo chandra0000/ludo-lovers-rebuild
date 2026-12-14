@@ -28,7 +28,9 @@ class LocalDiceState {
     n = n ^ (n >> 28);
     n = (n + (n << 31)) & _mask64;
     if (n == BigInt.zero) n = BigInt.from(0x5a17);
-    for (var i = 0; i < 4; i++) { n = _advance(n); }
+    for (var i = 0; i < 4; i++) {
+      n = _advance(n);
+    }
     return _fromBits(n);
   }
 
@@ -45,16 +47,22 @@ class LocalDiceState {
     return (_fromBits(bits), result + 1);
   }
 
-  Map<String, Object> toJson() => {'algorithm': algorithm, 'low': low, 'high': high};
+  Map<String, Object> toJson() =>
+      {'algorithm': algorithm, 'low': low, 'high': high};
 
   factory LocalDiceState.fromJson(Object? value) {
-    if (value is! Map<String, dynamic> || value['algorithm'] != algorithm ||
-        value['low'] is! int || value['high'] is! int) {
+    if (value is! Map<String, dynamic> ||
+        value['algorithm'] != algorithm ||
+        value['low'] is! int ||
+        value['high'] is! int) {
       throw const FormatException('Malformed local dice state');
     }
     final low = value['low'] as int;
     final high = value['high'] as int;
-    if (low < 0 || low > 0xffffffff || high < 0 || high > 0xffffffff ||
+    if (low < 0 ||
+        low > 0xffffffff ||
+        high < 0 ||
+        high > 0xffffffff ||
         (low == 0 && high == 0)) {
       throw const FormatException('Invalid local dice state');
     }

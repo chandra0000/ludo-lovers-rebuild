@@ -10,12 +10,18 @@ import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_stor
 import 'support/wait_for_board_artwork.dart';
 
 void main() {
-  testWidgets('real lobby resume continues human dice instead of restarting the seed', (tester) async {
+  testWidgets(
+      'real lobby resume continues human dice instead of restarting the seed',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     final reference = math.Random(17);
     final firstValue = reference.nextInt(6) + 1;
     final secondValue = reference.nextInt(6) + 1;
-    expect(firstValue, isNot(secondValue), reason: 'Fixed regression fixture must distinguish stream positions');
+    expect(
+      firstValue,
+      isNot(secondValue),
+      reason: 'Fixed regression fixture must distinguish stream positions',
+    );
     const store = SavedMatchStore();
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());

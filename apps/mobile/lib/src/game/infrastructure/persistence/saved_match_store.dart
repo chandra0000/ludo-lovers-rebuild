@@ -1,4 +1,3 @@
-
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/persistence/saved_match.dart';
 
@@ -24,40 +23,40 @@ class SavedMatchStore {
   Future<void> save(SavedMatch match) => _save(match, null);
 
   Future<void> _save(SavedMatch match, int? writer) => _ordered(() async {
-    final preferences = await SharedPreferences.getInstance();
-    if (writer != null && writer != _generation) {
-      throw StateError('Saved match writer was superseded');
-    }
-    try {
-      if (!await preferences.setString(_storageKey, match.encode())) {
-        throw StateError('Local match storage rejected the write');
-      }
-    } catch (_) {
-      await preferences.reload();
-      rethrow;
-    }
-  });
+        final preferences = await SharedPreferences.getInstance();
+        if (writer != null && writer != _generation) {
+          throw StateError('Saved match writer was superseded');
+        }
+        try {
+          if (!await preferences.setString(_storageKey, match.encode())) {
+            throw StateError('Local match storage rejected the write');
+          }
+        } catch (_) {
+          await preferences.reload();
+          rethrow;
+        }
+      });
 
   Future<SavedMatch?> load({bool refresh = false}) => _ordered(() async {
-    final preferences = await SharedPreferences.getInstance();
-    if (refresh) await preferences.reload();
-    final encoded = preferences.get(_storageKey);
-    if (encoded == null) return null;
-    if (encoded is String) {
-      try {
-        return SavedMatch.decode(encoded);
-      } on FormatException {
-        // Corrupt data is removed inside this same operation, without requeueing.
-      } on ArgumentError {
-        // Invalid restored enum or identity data is not resumable.
-      } on StateError {
-        // Invalid restored state is not exposed as a guessed match.
-      }
-    }
-    ++_generation;
-    await _remove(preferences);
-    return null;
-  });
+        final preferences = await SharedPreferences.getInstance();
+        if (refresh) await preferences.reload();
+        final encoded = preferences.get(_storageKey);
+        if (encoded == null) return null;
+        if (encoded is String) {
+          try {
+            return SavedMatch.decode(encoded);
+          } on FormatException {
+            // Corrupt data is removed inside this same operation, without requeueing.
+          } on ArgumentError {
+            // Invalid restored enum or identity data is not resumable.
+          } on StateError {
+            // Invalid restored state is not exposed as a guessed match.
+          }
+        }
+        ++_generation;
+        await _remove(preferences);
+        return null;
+      });
 
   Future<void> clear() {
     ++_generation;

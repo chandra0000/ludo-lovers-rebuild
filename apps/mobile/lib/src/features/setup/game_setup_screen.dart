@@ -155,7 +155,8 @@ class _GameSetupScreenState extends State<GameSetupScreen> {
       allowInternal: widget.allowInternalModes,
     );
     final difficulty = _aiDifficulty;
-    final seed = widget.seedFactory?.call() ?? math.Random.secure().nextInt(0x80000000);
+    final seed =
+        widget.seedFactory?.call() ?? math.Random.secure().nextInt(0x80000000);
     final profiles =
         MatchPlayerProfile.local(aiPlayers: aiPlayers, names: names);
     setState(() => _starting = true);

@@ -8,12 +8,14 @@ import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 import 'package:ludo_lovers/src/game/domain/persistence/saved_match.dart';
 import 'package:ludo_lovers/src/game/infrastructure/persistence/saved_match_store.dart';
 
-SavedMatch _saved(int seed) => SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: seed);
+SavedMatch _saved(int seed) =>
+    SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: seed);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('plugins.flutter.io/shared_preferences');
-  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const key = 'flutter.saved_local_match_v1';
   setUp(SharedPreferences.resetStatic);
   tearDown(() {
@@ -21,7 +23,8 @@ void main() {
     SharedPreferences.resetStatic();
   });
 
-  test('pending saves from older screens cannot overwrite a newer match', () async {
+  test('pending saves from older screens cannot overwrite a newer match',
+      () async {
     final firstStarted = Completer<void>();
     final release = Completer<void>();
     final durable = <String, Object>{};
@@ -33,7 +36,10 @@ void main() {
         final encoded = args['value'] as String;
         final seed = SavedMatch.decode(encoded).aiSeed;
         started.add(seed);
-        if (seed == 1) { firstStarted.complete(); await release.future; }
+        if (seed == 1) {
+          firstStarted.complete();
+          await release.future;
+        }
         durable[args['key'] as String] = encoded;
         return true;
       }
@@ -55,7 +61,8 @@ void main() {
     expect(SavedMatch.decode(durable[key] as String).aiSeed, 3);
   });
 
-  test('clear waits for older pending writes so a removed save cannot return', () async {
+  test('clear waits for older pending writes so a removed save cannot return',
+      () async {
     final firstStarted = Completer<void>();
     final release = Completer<void>();
     final durable = <String, Object>{};
@@ -63,11 +70,15 @@ void main() {
       if (call.method == 'getAll') return Map<String, Object>.from(durable);
       final args = call.arguments as Map;
       if (call.method == 'setString') {
-        firstStarted.complete(); await release.future;
+        firstStarted.complete();
+        await release.future;
         durable[args['key'] as String] = args['value'] as String;
         return true;
       }
-      if (call.method == 'remove') { durable.remove(args['key']); return true; }
+      if (call.method == 'remove') {
+        durable.remove(args['key']);
+        return true;
+      }
       throw StateError('Unexpected ${call.method}');
     });
     const store = SavedMatchStore();
@@ -80,14 +91,20 @@ void main() {
     expect(await store.load(refresh: true), isNull);
   });
 
-
-  test('clear and newer owners reject late saves from an exited screen', () async {
+  test('clear and newer owners reject late saves from an exited screen',
+      () async {
     final durable = <String, Object>{};
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'getAll') return Map<String, Object>.from(durable);
       final args = call.arguments as Map;
-      if (call.method == 'setString') { durable[args['key'] as String] = args['value'] as String; return true; }
-      if (call.method == 'remove') { durable.remove(args['key']); return true; }
+      if (call.method == 'setString') {
+        durable[args['key'] as String] = args['value'] as String;
+        return true;
+      }
+      if (call.method == 'remove') {
+        durable.remove(args['key']);
+        return true;
+      }
       throw StateError('Unexpected storage operation');
     });
     const store = SavedMatchStore();
@@ -106,7 +123,9 @@ void main() {
   });
 
   for (final thrown in [false, true]) {
-    test('failed native write ${thrown ? 'throws' : 'returns false'} cannot leak an unacknowledged cached save', () async {
+    test(
+        'failed native write ${thrown ? 'throws' : 'returns false'} cannot leak an unacknowledged cached save',
+        () async {
       final durable = <String, Object>{key: _saved(1).encode()};
       var accepts = false;
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -123,7 +142,10 @@ void main() {
         throw StateError('Unexpected ${call.method}');
       });
       const store = SavedMatchStore();
-      await expectLater(store.save(_saved(2)), thrown ? throwsA(isA<PlatformException>()) : throwsStateError);
+      await expectLater(
+        store.save(_saved(2)),
+        thrown ? throwsA(isA<PlatformException>()) : throwsStateError,
+      );
       expect((await store.load())!.aiSeed, 1);
       accepts = true;
       await store.save(_saved(3));

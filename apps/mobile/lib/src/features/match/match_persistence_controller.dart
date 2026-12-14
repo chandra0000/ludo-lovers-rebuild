@@ -28,6 +28,7 @@ class MatchPersistenceController {
         debugPrint('Could not persist local match: $error');
       }
     }
+
     // Default writes enqueue immediately at the shared boundary. Per-screen
     // deferral could issue an obsolete save after a newer match's write.
     if (_usesSharedStore) return write();

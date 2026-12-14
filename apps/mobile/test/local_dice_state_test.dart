@@ -1,4 +1,3 @@
-
 import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ludo_lovers/src/game/application/local_dice_sequence.dart';
@@ -7,8 +6,19 @@ import 'package:ludo_lovers/src/game/domain/persistence/saved_match.dart';
 import 'package:ludo_lovers/src/game/domain/ludo_game.dart';
 
 void main() {
-  for (final seed in [0, 1, 17, -1, 20261110, 0x80000000, 0x7fffffffffffffff, -0x8000000000000000]) {
-    test('versioned state matches 4096 pinned native VM dice draws for seed $seed', () {
+  for (final seed in [
+    0,
+    1,
+    17,
+    -1,
+    20261110,
+    0x80000000,
+    0x7fffffffffffffff,
+    -0x8000000000000000,
+  ]) {
+    test(
+        'versioned state matches 4096 pinned native VM dice draws for seed $seed',
+        () {
       final reference = math.Random(seed);
       var state = LocalDiceState.seeded(seed);
       for (var i = 0; i < 4096; i++) {
@@ -24,7 +34,8 @@ void main() {
     final first = sequence.peek;
     expect(sequence.peek, first);
     expect(sequence.state.toJson(), before);
-    final restored = LocalDiceSequence(LocalDiceState.fromJson(sequence.state.toJson()));
+    final restored =
+        LocalDiceSequence(LocalDiceState.fromJson(sequence.state.toJson()));
     expect(restored.peek, first);
     sequence.commit();
     restored.commit();
@@ -32,21 +43,37 @@ void main() {
     expect(() => sequence.commit(), throwsStateError);
   });
   test('v1-v4 migration retains legacy seed reset, then v5 continues', () {
-    final original = SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: 17);
+    final original =
+        SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: 17);
     for (final version in [1, 2, 3, 4]) {
-      final json = original.toJson()..['schemaVersion'] = version..remove('humanDiceState');
+      final json = original.toJson()
+        ..['schemaVersion'] = version
+        ..remove('humanDiceState');
       final migrated = SavedMatch.fromJson(json);
       expect(migrated.game.encodeSnapshot(), original.game.encodeSnapshot());
-      expect(migrated.humanDiceState.toJson(), LocalDiceState.seeded(17).toJson());
+      expect(
+        migrated.humanDiceState.toJson(),
+        LocalDiceState.seeded(17).toJson(),
+      );
       expect(migrated.toJson()['schemaVersion'], 5);
     }
     final sequence = LocalDiceSequence(original.humanDiceState);
-    expect(sequence.peek, inInclusiveRange(1, 6)); sequence.commit();
-    final saved = SavedMatch(game: original.game, aiPlayers: {}, aiSeed: 17, humanDiceState: sequence.state);
-    expect(SavedMatch.decode(saved.encode()).humanDiceState.toJson(), sequence.state.toJson());
+    expect(sequence.peek, inInclusiveRange(1, 6));
+    sequence.commit();
+    final saved = SavedMatch(
+      game: original.game,
+      aiPlayers: {},
+      aiSeed: 17,
+      humanDiceState: sequence.state,
+    );
+    expect(
+      SavedMatch.decode(saved.encode()).humanDiceState.toJson(),
+      sequence.state.toJson(),
+    );
   });
   test('malformed or unknown v5 dice state fails closed', () {
-    final valid = SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: 17);
+    final valid =
+        SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: 17);
     for (final state in [
       null,
       {'algorithm': 'unknown', 'low': 1, 'high': 1},
