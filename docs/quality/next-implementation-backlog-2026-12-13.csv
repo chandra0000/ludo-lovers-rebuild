@@ -48,4 +48,3 @@
 "X03","P3","Economy","Optional ads IAP or non-redeemable economy","BLOCKED","O06;R06","Separate reviewed ledger/consent/billing/restore controls if approved; no real-money wagering withdrawals or paid dice-rule changes inferred","Explicit monetization approval and legal/store review"
 "D01","P1","Governance","Current release ledger and evidence aging","NOT STARTED","","Track source checks device results and blockers independently; stale reports remain historical; owner integration exception never becomes release approval",""
 "D02","P2","Governance","Reconcile obsolete PRs and resolved issue intent","NOT STARTED","D01","Compare actual patches/acceptance before proposing closure; do not merge old #80/#85/#88 or duplicate Team-Up merely to clear the list","Closure authorization where required"
-
