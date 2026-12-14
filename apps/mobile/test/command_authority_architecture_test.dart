@@ -36,8 +36,11 @@ void main() {
     final root =
         Directory.fromUri(config.uri.resolve(flutter['rootUri'] as String));
     sdkPath = '${root.parent.parent.path}/bin/cache/dart-sdk';
-    expect(File('$sdkPath/version').existsSync(), isTrue,
-        reason: 'Missing pinned SDK: $sdkPath');
+    expect(
+      File('$sdkPath/version').existsSync(),
+      isTrue,
+      reason: 'Missing pinned SDK: $sdkPath',
+    );
   });
   test('resolved production authority uses one session dispatcher and factory',
       () async {
@@ -56,8 +59,11 @@ void main() {
             .contextFor(path)
             .currentSession
             .getResolvedUnit(path);
-        expect(result, isA<ResolvedUnitResult>(),
-            reason: 'Cannot resolve $path');
+        expect(
+          result,
+          isA<ResolvedUnitResult>(),
+          reason: 'Cannot resolve $path',
+        );
         final visitor = CommandAuthorityVisitor(entry.key);
         (result as ResolvedUnitResult).unit.accept(visitor);
         violations.addAll(visitor.violations);
@@ -90,8 +96,9 @@ void wrong(rules.LudoGame game, MatchSession session, MatchCommand command) {
   session.execute(command);
   final dispatch = session.execute;
   dispatch(command);
-  final construct = RollDiceCommand.new;
-  RollDiceCommand(matchId: 'm', actorId: 'a', expectedStateVersion: 0, commandId: 'c', value: 6);
+  const construct = RollDiceCommand.new;
+  construct(matchId: 'm', actorId: 'a', expectedStateVersion: 0, commandId: 'c', value: 6);
+  const RollDiceCommand(matchId: 'm', actorId: 'a', expectedStateVersion: 0, commandId: 'c', value: 6);
 }
 class Presentation { void roll() {} }
 void allowed(Presentation view, MatchCommandResult Function(MatchCommand) execute, MatchCommand command) {
@@ -100,9 +107,12 @@ void allowed(Presentation view, MatchCommandResult Function(MatchCommand) execut
 }
 extension Bypass on rules.LudoGame { void wrong() { roll(6); } }
 ''');
-    final contexts = AnalysisContextCollection(
-        includedPaths: [directory.path], sdkPath: sdkPath);
+    AnalysisContextCollection? contexts;
     try {
+      contexts = AnalysisContextCollection(
+        includedPaths: [directory.path],
+        sdkPath: sdkPath,
+      );
       final result = await contexts
           .contextFor(file.path)
           .currentSession
@@ -110,18 +120,25 @@ extension Bypass on rules.LudoGame { void wrong() { roll(6); } }
       expect(result, isA<ResolvedUnitResult>());
       final visitor = CommandAuthorityVisitor('fixture.dart');
       (result as ResolvedUnitResult).unit.accept(visitor);
-      expect(visitor.violations.where((v) => v.contains('LudoGame.')),
-          hasLength(5));
       expect(
-          visitor.violations.where((v) => v.contains('untyped')), hasLength(2));
+        visitor.violations.where((v) => v.contains('LudoGame.')),
+        hasLength(5),
+      );
       expect(
-          visitor.violations.where((v) => v.contains('presentation dispatch')),
-          hasLength(2));
-      expect(visitor.violations.where((v) => v.contains('construction')),
-          hasLength(2));
+        visitor.violations.where((v) => v.contains('untyped')),
+        hasLength(2),
+      );
+      expect(
+        visitor.violations.where((v) => v.contains('presentation dispatch')),
+        hasLength(2),
+      );
+      expect(
+        visitor.violations.where((v) => v.contains('construction')),
+        hasLength(2),
+      );
       expect(visitor.violations, hasLength(11));
     } finally {
-      await contexts.dispose();
+      await contexts?.dispose();
       directory.deleteSync(recursive: true);
     }
   });

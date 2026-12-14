@@ -12,8 +12,11 @@ class ArchitectureImportGraph {
       final dependencies = <String>{};
       final references = <String>{};
       final parts = <String>{};
-      void add(StringLiteral literal,
-          {bool dependency = true, bool part = false}) {
+      void add(
+        StringLiteral literal, {
+        bool dependency = true,
+        bool part = false,
+      }) {
         final uri = literal.stringValue;
         if (uri == null) throw StateError('Nonliteral URI in ${entry.key}');
         final target = resolve(entry.key, uri);
@@ -91,7 +94,21 @@ class ArchitectureImportGraph {
       'dart:math',
       'dart:typed_data',
     };
+    const readOnlyViews = {
+      'src/features/match/match_board_scene.dart',
+      'src/features/match/match_dice_presentation.dart',
+      'src/features/match/match_status_presentation.dart',
+    };
     return [
+      for (final entry in targets.entries)
+        if (readOnlyViews.contains(entry.key))
+          for (final target in entry.value)
+            if (target.startsWith('src/game/application/') ||
+                target.startsWith('src/game/infrastructure/') ||
+                target.endsWith('/match_command_controller.dart') ||
+                target.endsWith('/match_turn_coordinator.dart') ||
+                target.endsWith('/match_persistence_controller.dart'))
+              '${entry.key}: read-only view depends on authority or storage: $target',
       for (final entry in partTargets.entries)
         for (final target in entry.value)
           if (engineLayer(entry.key) != engineLayer(target))
@@ -137,7 +154,8 @@ class ArchitectureImportGraph {
       }
     }
     return Map.fromEntries(
-        declarations.entries.where((e) => e.value.length > 1));
+      declarations.entries.where((e) => e.value.length > 1),
+    );
   }
 
   List<List<String>> cycles() {

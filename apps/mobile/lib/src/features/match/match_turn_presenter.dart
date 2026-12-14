@@ -20,7 +20,10 @@ enum MatchTurnPhase {
 /// Immutable presentation state over the sole authoritative MatchSession.
 class MatchTurnPresentationState {
   const MatchTurnPresentationState(
-      this.session, this.phase, this.presentedPlayer);
+    this.session,
+    this.phase,
+    this.presentedPlayer,
+  );
   final MatchSession session;
   final MatchTurnPhase phase;
   final PlayerColor presentedPlayer;
@@ -52,7 +55,10 @@ class MatchTurnPresenter extends StateNotifier<MatchTurnPresentationState> {
 
   void _phase(MatchTurnPhase phase, [PlayerColor? player]) {
     state = MatchTurnPresentationState(
-        session, phase, player ?? state.presentedPlayer);
+      session,
+      phase,
+      player ?? state.presentedPlayer,
+    );
   }
 
   MatchCommandResult execute(MatchCommand command) {

@@ -19,8 +19,24 @@ void main() {
 
   test('production public authorities have unique type names', () {
     expect(
-        ArchitectureImportGraph.read(Directory('lib')).duplicatePublicTypes(),
-        isEmpty);
+      ArchitectureImportGraph.read(Directory('lib')).duplicatePublicTypes(),
+      isEmpty,
+    );
+  });
+
+  test('read-only board dice and status cannot import session authority', () {
+    for (final view in [
+      'match_board_scene',
+      'match_dice_presentation',
+      'match_status_presentation',
+    ]) {
+      final graph = ArchitectureImportGraph({
+        'src/features/match/$view.dart':
+            "import '../../game/application/match_session.dart';",
+        'src/game/application/match_session.dart': '',
+      });
+      expect(graph.engineViolations(), hasLength(1));
+    }
   });
 
   test('misplaced domain, storage backedges and missing imports fail closed',
@@ -28,12 +44,12 @@ void main() {
     for (final sources in [
       {
         'features/game/domain/presenter.dart':
-            "import 'package:riverpod/riverpod.dart';"
+            "import 'package:riverpod/riverpod.dart';",
       },
       {
         'src/game/infrastructure/store.dart':
             "import '../../features/ui.dart';",
-        'src/features/ui.dart': ''
+        'src/features/ui.dart': '',
       },
       {'src/game/domain/rules.dart': "import 'missing.dart';"},
     ]) {
@@ -57,7 +73,7 @@ void main() {
       'b.dart': 'class MatchSession {} class _Helper {}',
     });
     expect(graph.duplicatePublicTypes(), {
-      'MatchSession': ['a.dart', 'b.dart']
+      'MatchSession': ['a.dart', 'b.dart'],
     });
   });
 
@@ -85,10 +101,14 @@ void main() {
       'src/features/home/view.dart':
           "part of '../../game/domain/example.dart';",
     });
-    expect(graph.engineViolations().where((v) => v.contains('part crosses')),
-        hasLength(1));
-    expect(graph.engineViolations().where((v) => v.contains('depends outside')),
-        hasLength(1));
+    expect(
+      graph.engineViolations().where((v) => v.contains('part crosses')),
+      hasLength(1),
+    );
+    expect(
+      graph.engineViolations().where((v) => v.contains('depends outside')),
+      hasLength(1),
+    );
   });
 
   test('comments and strings cannot create fake dependencies', () {

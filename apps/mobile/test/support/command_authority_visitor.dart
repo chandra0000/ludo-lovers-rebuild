@@ -33,14 +33,16 @@ class CommandAuthorityVisitor extends RecursiveAstVisitor<void> {
           source != session &&
           source != ai) {
         violations.add(
-            '$source:${node.offset} bypasses MatchSession with LudoGame.${node.name}');
+          '$source:${node.offset} bypasses MatchSession with LudoGame.${node.name}',
+        );
       }
       if (_from(element, session) &&
           node.name == 'execute' &&
           source != session &&
           source != presenter) {
         violations.add(
-            '$source:${node.offset} bypasses presentation dispatch with MatchSession.execute');
+          '$source:${node.offset} bypasses presentation dispatch with MatchSession.execute',
+        );
       }
     }
     final parent = node.parent;
@@ -64,10 +66,11 @@ class CommandAuthorityVisitor extends RecursiveAstVisitor<void> {
     final element = node.element;
     if (_from(element, session) &&
         {'RollDiceCommand', 'MovePawnCommand', 'PassTurnCommand'}
-            .contains(element?.enclosingElement2?.name3) &&
+            .contains(element?.enclosingElement2.name3) &&
         source != factory) {
       violations.add(
-          '$source:${node.offset} command construction must use MatchCommandFactory');
+        '$source:${node.offset} command construction must use MatchCommandFactory',
+      );
     }
   }
 

@@ -33,6 +33,54 @@ docs/
 
 The current Flutter source lives under `apps/mobile`. Keep Flutter-specific code inside that app.
 
+## Phase 1 authority and presentation boundaries — 2026-12-14
+
+Current local command flow:
+
+```text
+MatchScreen / MatchTurnCoordinator
+  → MatchCommandController
+  → MatchTurnPresenter
+  → MatchSession.execute
+  → immutable LudoGame + typed events
+```
+
+`MatchCommandFactory` is the single pure constructor for local roll/move/pass
+command metadata. It captures the supplied session's match ID, seat actor ID and
+state version; callers retain existing command IDs and seeded roll generation.
+It grants no authority: MatchSession still rejects wrong actors, stale/duplicate
+commands and illegal actions. The former unused `MatchController` constructor
+helper has been relocated/reused rather than retained as a second implementation.
+
+`MatchTurnPresenter` is the Riverpod adapter previously named `LudoTurnEngine`.
+It now lives in `src/features/match`, not a competing `features/game/domain`
+directory. Phase names/values, automatic-choice presentation, restoration and
+accepted/rejected dispatch behavior are unchanged; they are not saved schema
+fields. Canonical rules/application code remains independent of Flutter/Flame.
+
+Read-only rendering surfaces are `MatchBoardScene`, `MatchDicePresentation` and
+`MatchStatusPresentation`/`MatchStatusLabel`. MatchScreen retains route/lifecycle,
+controller disposal, persistence and feedback ownership. The board borrows the
+existing animation controllers and UI key registry; it never creates a session,
+clock or storage adapter. Its `readFrame` callback is evaluated on every animation
+tick, since capture/landing metadata can change without rebuilding MatchScreen.
+Do not replace that callback with a frame cached only at parent build time.
+
+The parsed import graph checks canonical engine paths, conditional directives,
+part ownership, storage-to-presentation backedges, read-only view dependencies,
+public type-name uniqueness and production import cycles. A resolved-member guard
+checks calls and tear-offs, aliases, dynamic receivers and command constructors.
+Only the presenter dispatches production UI commands directly to MatchSession;
+only the factory constructs their metadata. Pure `SeededLudoAi` look-ahead is an
+explicit exception for immutable candidate `LudoGame` evaluation, not for live
+session execution. These are engineering regression gates, not an online security
+boundary or a proof against arbitrary metaprogramming/runtime code generation.
+
+Later dated sections below preserve historical implementation evidence. Consult
+the current `ModeRegistry` for availability: its existing local modes are available
+at this baseline, while compatibility/current@1 remains the default. Older notes
+describing Classic/Quick/Team as previews are historical, not a new gate override.
+
 ## Dependency direction
 
 - Domain rules and board geometry must not depend on Flutter widgets.

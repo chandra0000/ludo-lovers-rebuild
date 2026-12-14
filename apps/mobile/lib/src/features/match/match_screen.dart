@@ -1,4 +1,6 @@
-import '../../theme/app_typography.dart';
+import 'match_board_scene.dart';
+import 'match_dice_presentation.dart';
+import 'match_status_presentation.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -10,7 +12,6 @@ import '../../game/domain/ludo_game.dart';
 import '../../game/domain/match_player_profile.dart';
 import '../../game/domain/player_color.dart';
 import '../../game/domain/board_geometry.dart';
-import '../../game/domain/team_up_policy.dart';
 import '../../game/domain/mode_registry.dart';
 import '../../game/domain/feedback_preferences.dart';
 import '../../game/infrastructure/persistence/feedback_preferences_store.dart';
@@ -18,11 +19,8 @@ import '../../game/domain/persistence/saved_match.dart';
 import '../../game/presentation/shake_feedback_wrapper.dart';
 
 import 'local_match_chat_sheet.dart';
-import '../../../features/game/presentation/widgets/cached_ludo_board.dart';
-import 'match_board_focus_frame.dart';
 import 'match_board_artwork.dart';
 import 'match_scene_preparation.dart';
-import 'match_safe_star_layer.dart';
 import 'match_command_controller.dart';
 import 'match_move_presentation_plan.dart';
 import 'match_animation_lifecycle.dart';
@@ -32,9 +30,6 @@ import 'match_dialogs.dart';
 import 'match_feedback.dart';
 import 'match_feedback_settings.dart';
 import 'match_reaction_controls.dart';
-import 'match_landing_celebration.dart';
-import 'match_pawn_layer.dart';
-import 'match_destination_preview.dart';
 import 'match_turn_coordinator.dart';
 import 'match_result_presentation.dart';
 import 'team_progress_panel.dart';
@@ -42,7 +37,6 @@ import 'game_board_scaffold.dart';
 import 'royal_backdrop.dart';
 import 'social_overlay_coordinator.dart';
 import 'match_utility_bar.dart';
-import '../../game/presentation/luxury_dice.dart';
 import 'match_ai_scheduler.dart';
 import 'match_turn_resolution_controller.dart';
 
@@ -529,37 +523,18 @@ class _MatchScreenState extends State<MatchScreen>
     _animations.startPawnMovement();
   }
 
-  String get _statusText {
-    if (_game.winner != null && !_movementController.isAnimating) {
-      final winner = _profileFor(_game.winner!);
-      final label = winner.displayName == winner.color.name.toUpperCase()
-          ? winner.displayName
-          : '${winner.displayName} (${winner.color.name.toUpperCase()})';
-      if (_game.winningTeam != null) {
-        return 'TEAM ${_game.winningTeam!.name.toUpperCase()} WINS · ${winner.displayName}';
-      }
-      return '$label WINS';
-    }
-    if (_game.configuration.isTeamUp) {
-      final name = _profileFor(_presentedPlayer).displayName;
-      return '$name · TEAM ${TeamUpPolicy.teamFor(_game.activePlayer).name.toUpperCase()}';
-    }
-    return _aiPlayers.contains(_presentedPlayer)
-        ? '${_presentedPlayer.name.toUpperCase()} · AI TURN'
-        : '${_presentedPlayer.name.toUpperCase()} · YOUR TURN';
-  }
-
-  String get _actionInstruction {
-    if (!_sceneReady) return 'Preparing the board';
-    if (_movementController.isAnimating) return 'Pawn moving';
-    if (_game.winner != null) return 'Match finished';
-    if (_isDiceAnimating) return 'Rolling dice';
-    if (_turnResolution.isPending) {
-      return _game.legalPawnIndices().isEmpty ? 'No moves' : 'Pawn moving';
-    }
-    if (_aiPlayers.contains(_game.activePlayer)) return 'AI thinking';
-    return _game.diceValue == null ? 'Roll dice' : 'Choose a pawn';
-  }
+  MatchStatusPresentation get _status => MatchStatusPresentation(
+        game: _game,
+        profiles: _profiles,
+        presentedPlayer: _presentedPlayer,
+        aiPlayers: _aiPlayers,
+        sceneReady: _sceneReady,
+        movementBusy: _movementController.isAnimating,
+        diceBusy: _isDiceAnimating,
+        resolutionPending: _turnResolution.isPending,
+        movingPlayer: _landingPlan?.player,
+      );
+  String get _actionInstruction => _status.actionInstruction;
 
   @override
   Widget build(BuildContext context) {
@@ -611,190 +586,57 @@ class _MatchScreenState extends State<MatchScreen>
                     thinkingPlayer: _actionInstruction == 'AI thinking'
                         ? _game.activePlayer
                         : null,
-                    dice: SizedBox(
-                      key: const Key('roll_dice'),
-                      width: 88,
-                      height: 96,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          AnimatedAlign(
-                            duration: _reduceMotion
-                                ? Duration.zero
-                                : const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            alignment: switch (
-                                _landingPlan?.player ?? _game.activePlayer) {
-                              PlayerColor.orange => Alignment.topLeft,
-                              PlayerColor.green => Alignment.topRight,
-                              PlayerColor.magenta => Alignment.bottomRight,
-                              PlayerColor.blue => Alignment.bottomLeft,
-                            },
-                            child: ExcludeSemantics(
-                              child: Icon(
-                                switch (_landingPlan?.player ??
-                                    _game.activePlayer) {
-                                  PlayerColor.orange => Icons.north_west,
-                                  PlayerColor.green => Icons.north_east,
-                                  PlayerColor.magenta => Icons.south_east,
-                                  PlayerColor.blue => Icons.south_west,
-                                },
-                                size: 16,
-                                color: const Color(0xFFFFD36B),
-                              ),
-                            ),
-                          ),
-                          TweenAnimationBuilder<double>(
-                            key:
-                                ValueKey(_actionInstruction == 'No legal move'),
-                            tween: Tween(begin: 0, end: 1),
-                            duration: const Duration(milliseconds: 550),
-                            builder: (context, t, child) => Transform.translate(
-                              offset: Offset(
-                                !_reduceMotion &&
-                                        _actionInstruction == 'No legal move'
-                                    ? 3 * math.sin(t * math.pi * 6) * (1 - t)
-                                    : 0,
-                                0,
-                              ),
-                              child: child,
-                            ),
-                            child: LuxuryDiceButton(
-                              key: const Key('animated_dice'),
-                              size: 64,
-                              visualScale: .88,
-                              targetValue: _isDiceAnimating
-                                  ? _animations.presentedDiceValue ??
-                                      _game.diceValue
-                                  : _game.diceValue,
-                              rollId: _diceRollId,
-                              canRoll: _canAct &&
-                                  !_aiPlayers.contains(_game.activePlayer) &&
-                                  _game.diceValue == null &&
-                                  !_isDiceAnimating &&
-                                  !_movementController.isAnimating &&
-                                  _game.winner == null,
-                              isWaitingForRoll: _canAct &&
-                                  _game.diceValue == null &&
-                                  _game.winner == null &&
-                                  !_movementController.isAnimating,
-                              onRollRequested: _roll,
-                              onAnimationComplete: _handleDiceAnimationComplete,
-                            ),
-                          ),
-                        ],
-                      ),
+                    dice: MatchDicePresentation(
+                      directionPlayer:
+                          _landingPlan?.player ?? _game.activePlayer,
+                      reduceMotion: _reduceMotion,
+                      actionInstruction: _actionInstruction,
+                      targetValue: _isDiceAnimating
+                          ? _animations.presentedDiceValue ?? _game.diceValue
+                          : _game.diceValue,
+                      rollId: _diceRollId,
+                      canRoll: _canAct &&
+                          !_aiPlayers.contains(_game.activePlayer) &&
+                          _game.diceValue == null &&
+                          !_isDiceAnimating &&
+                          !_movementController.isAnimating &&
+                          _game.winner == null,
+                      isWaitingForRoll: _canAct &&
+                          _game.diceValue == null &&
+                          _game.winner == null &&
+                          !_movementController.isAnimating,
+                      onRollRequested: _roll,
+                      onAnimationComplete: _handleDiceAnimationComplete,
                     ),
                     result: !_sceneReady ||
                             _game.winner == null ||
                             _movementController.isAnimating
                         ? null
                         : MatchResultPresentation(onRematch: _restartMatch),
-                    status: Semantics(
-                      key: const Key('turn_status'),
-                      liveRegion: true,
-                      label: _sceneReady
-                          ? '$_statusText. $_actionInstruction'
-                          : 'Preparing the board',
-                      child: Center(
-                        child: Text(
-                          !_sceneReady
-                              ? 'Preparing board'
-                              : _game.winner != null &&
-                                      !_movementController.isAnimating
-                                  ? _statusText
-                                  : '$_actionInstruction · ${_profileFor(_movementController.isAnimating && _landingPlan != null ? _landingPlan!.player : _presentedPlayer).displayName}',
-                          key: const Key('match_action_instruction'),
-                          textAlign: TextAlign.center,
-                          style: AppTypography.status,
-                        ),
-                      ),
-                    ),
+                    status: MatchStatusLabel(presentation: _status),
                     utilities: MatchUtilityBar(
                       onChat: _showLocalChat,
                       onMore: _showMoreMenu,
                     ),
-                    boardBuilder: (context, scale) => AnimatedBuilder(
+                    boardBuilder: (context, scale) => MatchBoardScene(
+                      image: widget.boardImage,
+                      canvasScale: scale,
                       animation: _boardMotion,
-                      builder: (_, __) => Transform.translate(
-                        offset: Offset(_captureShake, 0),
-                        child: CachedLudoBoard(
-                          image: widget.boardImage,
-                          onReadinessChanged: _onBoardReadinessChanged,
-                          canvasScale: scale,
-                          overlays: [
-                            const MatchBoardFocusFrame(),
-                            const MatchSafeStarLayer(),
-                            Positioned.fill(
-                              child: MatchPawnLayer(
-                                game: _game,
-                                animations: _animations,
-                                canvasScale: scale,
-                                isTurnResolutionPending:
-                                    _turnResolution.isPending,
-                                aiPlayers: _aiPlayers,
-                                shakeKeys: _shakeKeys,
-                                reduceMotion: _reduceMotion,
-                                lastLandingPlan: _lastLandingPlan,
-                                landingSequence: _landingSequence,
-                                onMove: _selectOrMovePawn,
-                                onInvalidMove: _showInvalidMoveFeedback,
-                              ),
-                            ),
-                            if (_landingSequence > 0 &&
-                                _lastLandingPlan != null)
-                              MatchLandingCelebration(
-                                key: ValueKey(_landingSequence),
-                                plan: _lastLandingPlan!,
-                              ),
-                            if (_lastLandingPlan?.feedback
-                                case final String message)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: Center(
-                                    child: TweenAnimationBuilder<double>(
-                                      key: ValueKey(
-                                        'event-$_landingSequence',
-                                      ),
-                                      tween: Tween(begin: 0, end: 1),
-                                      duration: const Duration(
-                                        milliseconds: 1500,
-                                      ),
-                                      builder: (context, progress, child) =>
-                                          Opacity(
-                                        opacity: 1 -
-                                            ((progress - .8) * 5)
-                                                .clamp(0.0, 1.0)
-                                                .toDouble(),
-                                        child: child,
-                                      ),
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xDD211A0D),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 6,
-                                            horizontal: 16,
-                                          ),
-                                          child: Text(message),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (_selectedPawnIndex != null)
-                              MatchDestinationPreview(
-                                game: _game,
-                                selectedPawnIndex: _selectedPawnIndex!,
-                                animation: _previewController,
-                              ),
-                          ],
-                        ),
+                      animations: _animations,
+                      readFrame: () => MatchBoardFrame(
+                        game: _game,
+                        captureShake: _captureShake,
+                        isTurnResolutionPending: _turnResolution.isPending,
+                        reduceMotion: _reduceMotion,
+                        lastLandingPlan: _lastLandingPlan,
+                        landingSequence: _landingSequence,
+                        selectedPawnIndex: _selectedPawnIndex,
                       ),
+                      aiPlayers: _aiPlayers,
+                      shakeKeys: _shakeKeys,
+                      onReadinessChanged: _onBoardReadinessChanged,
+                      onMove: _selectOrMovePawn,
+                      onInvalidMove: _showInvalidMoveFeedback,
                     ),
                   ),
                 ),
