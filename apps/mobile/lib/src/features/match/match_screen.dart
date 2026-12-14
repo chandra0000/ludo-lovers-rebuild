@@ -89,6 +89,8 @@ class MatchScreen extends StatefulWidget {
 class _MatchScreenState extends State<MatchScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late final Set<PlayerColor> _aiPlayers = Set.unmodifiable(widget.aiPlayers);
+  late final int _aiSeed = widget.aiSeed;
+  late final LudoAiDifficulty _aiDifficulty = widget.aiDifficulty;
   PlayerColor get _presentedPlayer =>
       _matchController.turns.snapshot.presentedPlayer;
   late final MatchCommandController _matchController = MatchCommandController(
@@ -99,8 +101,7 @@ class _MatchScreenState extends State<MatchScreen>
   );
 
   MatchSession _newMatchSession(LudoGame game) {
-    final matchId =
-        'local-${widget.aiSeed}-${DateTime.now().microsecondsSinceEpoch}';
+    final matchId = 'local-$_aiSeed-${DateTime.now().microsecondsSinceEpoch}';
     return MatchSession.local(matchId: matchId, game: game);
   }
 
@@ -113,12 +114,12 @@ class _MatchScreenState extends State<MatchScreen>
       _profiles.singleWhere((profile) => profile.color == color);
 
   LudoGame get _game => _matchController.game;
-  late final math.Random _random = math.Random(widget.aiSeed);
+  late final math.Random _random = math.Random(_aiSeed);
   late final MatchTurnCoordinator _turns = MatchTurnCoordinator(
     controller: _matchController,
     aiPlayers: _aiPlayers,
-    aiSeed: widget.aiSeed,
-    difficulty: widget.aiDifficulty,
+    aiSeed: _aiSeed,
+    difficulty: _aiDifficulty,
     isActive: () => mounted && _canAct,
     movementBusy: () => _movementController.isAnimating,
     diceBusy: () => _isDiceAnimating,
@@ -416,8 +417,8 @@ class _MatchScreenState extends State<MatchScreen>
     final snapshot = SavedMatch(
       game: _game,
       aiPlayers: _aiPlayers,
-      aiSeed: widget.aiSeed,
-      aiDifficulty: widget.aiDifficulty,
+      aiSeed: _aiSeed,
+      aiDifficulty: _aiDifficulty,
       profiles: _profiles,
     );
     return _persistence.persist(snapshot);

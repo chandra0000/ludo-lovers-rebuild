@@ -21,19 +21,19 @@ class SavedMatchStore {
     final encoded = preferences.get(_storageKey);
     if (encoded == null) return null;
     if (encoded is! String) {
-      await preferences.remove(_storageKey);
+      await clear();
       return null;
     }
     try {
       return SavedMatch.decode(encoded);
     } on FormatException {
-      await preferences.remove(_storageKey);
+      await clear();
       return null;
     } on ArgumentError {
-      await preferences.remove(_storageKey);
+      await clear();
       return null;
     } on StateError {
-      await preferences.remove(_storageKey);
+      await clear();
       return null;
     }
   }
