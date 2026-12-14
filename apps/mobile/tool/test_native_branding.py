@@ -22,13 +22,27 @@ class BrandingChecks(unittest.TestCase):
                 self.assertEqual(image.size,(round(float(icon['size'].split('x')[0])*int(icon['scale'][0])),)*2)
     def test_adaptive_content_is_inside_safe_circle(self):
         with Image.open(branding.OUT/'android/res/drawable-nodpi/launcher_foreground.png') as image:
-            box=image.getchannel('A').getbbox()
             center=image.width/2
             # Android adaptive safe circle diameter66/108 of complete layer.
             radius=image.width*66/108/2
-            for x in [box[0],box[2]]:
-                for y in [box[1],box[3]]:
-                    self.assertLessEqual((x-center)**2+(y-center)**2,radius**2)
+            alpha=image.getchannel('A')
+            for y in range(image.height):
+                for x in range(image.width):
+                    if alpha.getpixel((x,y)):
+                        self.assertLessEqual((x+.5-center)**2+(y+.5-center)**2,radius**2)
+
+    def test_larger_adaptive_identity_preserves_full_color_badge_pixels(self):
+        with Image.open(branding.ROOT/'assets/images/branding/ludo_lovers_icon.webp') as source:
+            expected=source.convert('RGBA').resize((259,259),Image.Resampling.LANCZOS)
+        with Image.open(branding.OUT/'android/res/drawable-nodpi/launcher_foreground.png') as actual:
+            self.assertGreaterEqual(actual.getchannel('A').getbbox()[2]-actual.getchannel('A').getbbox()[0],250)
+            offset=(432-259)//2
+            # The circular gold frame and all identifying content are inside
+            # this disk; assert exact resized pixels, not a regenerated logo.
+            for y in range(259):
+                for x in range(259):
+                    if (x+.5-129.5)**2+(y+.5-129.5)**2 <= (259*.45)**2:
+                        self.assertEqual(actual.getpixel((x+offset,y+offset)),expected.getpixel((x,y)))
     def test_apply_is_idempotent_and_preserves_identifiers(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);android=root/'android/app/src/main';android.mkdir(parents=True)
