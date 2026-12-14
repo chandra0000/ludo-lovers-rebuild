@@ -45,9 +45,16 @@ Future<void> _capturePng(WidgetTester tester, Key key, String path) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
     'home branding and primary action fit a compact phone',
     (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       tester.view.devicePixelRatio = 1;
@@ -72,6 +79,12 @@ void main() {
 
   testWidgets('first launch goes straight from splash to Play Now',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const LudoLoversApp());
     expect(find.byKey(const Key('splash_background')), findsOneWidget);
@@ -87,6 +100,12 @@ void main() {
 
   testWidgets('optional onboarding next and get started complete the guide',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const LudoLoversApp());
     await tester.pumpAndSettle();
@@ -113,6 +132,12 @@ void main() {
 
   testWidgets('keeps the complete board composition responsive',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
@@ -149,6 +174,12 @@ void main() {
 
   testWidgets('places each starting pawn at its calibrated artwork socket',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
@@ -180,6 +211,12 @@ void main() {
 
   testWidgets('captures the canonical match canvas at a 393x873 viewport',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
@@ -197,6 +234,12 @@ void main() {
   });
 
   testWidgets('opens a local match from the home screen', (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     SharedPreferences.setMockInitialValues({'onboarding_completed_v1': true});
     await tester.pumpWidget(const LudoLoversApp());
     await tester.pump(const Duration(milliseconds: 1800));
@@ -216,6 +259,12 @@ void main() {
 
   testWidgets('plays a deterministic release and turn-change sequence',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     final rolls = <int>[6, 2];
     var rollIndex = 0;
     await tester.pumpWidget(
@@ -272,6 +321,12 @@ void main() {
 
   testWidgets('moves a shared-cell pawn directly on compact phones',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
@@ -313,6 +368,12 @@ void main() {
   });
   testWidgets('AI dice roll animates before its move or turn pass',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     await tester.pumpWidget(
       const MaterialApp(
         home: MatchScreen(
@@ -358,6 +419,12 @@ void main() {
 
   testWidgets('passes a turn after the animated roll when no pawn can move',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     await tester.pumpWidget(
       MaterialApp(
         home: MatchScreen(rollDice: () => 4),
@@ -378,6 +445,12 @@ void main() {
   testWidgets(
     'animates a released pawn through its route instead of teleporting',
     (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
       await tester.pumpWidget(
         MaterialApp(
           home: MatchScreen(rollDice: () => 6),
@@ -414,6 +487,12 @@ void main() {
   testWidgets(
     'blocks a new dice roll until pawn movement animation completes',
     (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
       var rollCount = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -457,6 +536,12 @@ void main() {
 
   testWidgets('completes pawn movement immediately with reduced motion',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     await tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
@@ -479,6 +564,12 @@ void main() {
   });
 
   testWidgets('shows capture feedback after a capturing move', (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     final game = LudoGame.fromProgress(
       activePlayer: PlayerColor.orange,
       pawnProgress: {
@@ -506,6 +597,12 @@ void main() {
 
   testWidgets('shows home feedback when a pawn reaches the finish',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     final game = LudoGame.fromProgress(
       activePlayer: PlayerColor.orange,
       pawnProgress: {
@@ -533,6 +630,12 @@ void main() {
   testWidgets(
     'supports one, two, three and four human seat configurations',
     (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       tester.view.devicePixelRatio = 1;
@@ -575,6 +678,12 @@ void main() {
 
   testWidgets('board preview shows all sixteen provisional yard anchors',
       (tester) async {
+    // Dispose and drain storage while this widget test's scheduling zone lives.
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
