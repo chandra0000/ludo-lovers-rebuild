@@ -87,7 +87,7 @@ def unchanged_match(before, after, count):
     if before.get('schemaVersion') == 5:
         assert before.get('humanDiceState') == after.get('humanDiceState'), 'Recovery must not reroll or advance RNG'
     roster = ['orange', 'magenta'] if count == 2 else ['orange', 'green', 'magenta']
-    yard = [[-1] * 4 for _ in range(4)]
+    yard = [[-1] * 4 for _ in roster]
     deployed = copy.deepcopy(yard)
     deployed[0][0] = 0
     for snapshot in [before, after]:
@@ -96,6 +96,7 @@ def unchanged_match(before, after, count):
         assert snapshot['configuration']['activePlayers'] == roster
         assert game['configuration'] == snapshot['configuration']
         assert game['winner'] is None
+        assert [p['color'] for p in game['players']] == roster
         positions = [p['pawnProgress'] for p in game['players']]
         ids = game['appliedCommandIds']
         assert len(set(ids)) == len(ids)

@@ -15,7 +15,7 @@ def snapshot(count=2, dice=6):
     config = dict(id='local-current', version=2, activePlayers=roster)
     return dict(schemaVersion=4, configuration=config, aiPlayers=[], profiles=['stable identity'],
                 game=dict(configuration=config, winner=None, activePlayer='orange',
-                          players=[dict(pawnProgress=[-1] * 4) for _ in range(4)],
+                          players=[dict(color=c, pawnProgress=[-1] * 4) for c in roster],
                           stateVersion=1, appliedCommandIds=['match-0-roll'], diceValue=dice))
 
 
