@@ -71,7 +71,7 @@ jobs:
         if: matrix.target == 'persistence'
         working-directory: apps/mobile
         run: |
-          flutter test --reporter expanded test/local_dice_state_test.dart test/human_dice_resume_continuation_test.dart test/shared_match_storage_ordering_test.dart test/corrupt_save_cleanup_recovery_test.dart test/match_persistence_controller_test.dart test/setup_seed_lifecycle_test.dart
+          flutter test --reporter expanded test/local_dice_state_test.dart test/human_dice_resume_continuation_test.dart test/shared_match_storage_ordering_test.dart test/corrupt_save_cleanup_recovery_test.dart test/match_persistence_controller_test.dart test/setup_seed_lifecycle_test.dart test/local_mode_pending_ai_recovery_test.dart test/match_restart_lifecycle_test.dart test/home_resume_test.dart
           python3 -m unittest discover -s ../../.github/scripts -p test_android_process_recovery.py -v
       - name: Complete Flutter suite
         working-directory: apps/mobile
