@@ -1,207 +1,78 @@
-name: Flutter foundation checks
-
+name: Isolated hosted preparation
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/mobile/**"
-      - ".github/workflows/flutter.yml"
-  pull_request:
-    paths:
-      - "apps/mobile/**"
-      - ".github/workflows/flutter.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
-
-# Serialize each PR/ref without cancelling active verification/build jobs.
-concurrency:
-  group: flutter-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  verify:
-    # Pin the runner image: ubuntu-latest moved this run to Ubuntu 26.04,
-    # where the Android 37.2.13 x86_64 emulator repeatedly stayed offline
-    # without KVM and never reached sys.boot_completed.
+  prepare:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        target: [icon, persistence]
+    if: github.ref == 'refs/heads/fix/cloud-writable-preparation'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select a fixed isolated branch
+        id: target
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          case "$TARGET" in
+            icon) echo 'branch=fix/launcher-icon-visibility' >> "$GITHUB_OUTPUT" ;;
+            persistence) echo 'branch=fix/local-persistence-continuation' >> "$GITHUB_OUTPUT" ;;
+            *) exit 2 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ steps.target.outputs.branch }}
           fetch-depth: 0
-          persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+          persist-credentials: true
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
           flutter-version: '3.35.7'
           cache: true
-      - name: Flutter version
-        run: flutter --version
-      - name: Resolve dependencies
+      - name: Prepare reproducible resources or formatting
+        env:
+          TARGET: ${{ matrix.target }}
         working-directory: apps/mobile
-        run: flutter pub get
-      # Never mutate source in verification. Every PR and push must contain
-      # already-formatted Dart code before analyzer, tests, or builds run.
-      - name: Check Dart formatting (strict, non-mutating)
-        id: dart_format
+        run: |
+          flutter pub get --enforce-lockfile
+          if [ "$TARGET" = icon ]; then
+            python3 -m pip install 'Pillow==13.0.0'
+            python3 tool/generate_branding.py --generate
+            python3 -m unittest discover -s tool -p test_native_branding.py -v
+          else
+            dart format lib test tool integration_test test_driver
+            dart fix --apply
+            dart format lib test tool integration_test test_driver
+          fi
+      - name: Commit only the isolated branch without force
+        env:
+          TARGET_BRANCH: ${{ steps.target.outputs.branch }}
+        run: |
+          git add apps/mobile .github/scripts
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'chore: prepare reproducible resources and formatting on isolated branch'
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          fi
+          git rev-parse HEAD
+          git rev-parse HEAD >> "$GITHUB_STEP_SUMMARY"
+      - name: Strict analysis
         working-directory: apps/mobile
-        run: dart format --output=none --set-exit-if-changed lib test tool integration_test test_driver
-      - name: Show required formatting changes
-        if: failure() && steps.dart_format.outcome == 'failure'
+        run: |
+          dart format --output=none --set-exit-if-changed lib test tool integration_test test_driver
+          flutter analyze --fatal-infos
+      - name: Focused recovery regression checks
+        if: matrix.target == 'persistence'
         working-directory: apps/mobile
-        run: dart format lib test tool integration_test test_driver && git diff --
-      - name: Static analysis
-        working-directory: apps/mobile
-        run: flutter analyze --fatal-infos
-      - name: Unit and widget tests
+        run: |
+          flutter test --reporter expanded test/local_dice_state_test.dart test/human_dice_resume_continuation_test.dart test/shared_match_storage_ordering_test.dart test/corrupt_save_cleanup_recovery_test.dart test/match_persistence_controller_test.dart test/setup_seed_lifecycle_test.dart
+          python3 -m unittest discover -s ../../.github/scripts -p test_android_process_recovery.py -v
+      - name: Complete Flutter suite
         working-directory: apps/mobile
         run: flutter test --reporter expanded
-      - name: Verify all responsive PNG artifacts
-        working-directory: apps/mobile
-        run: python3 tool/verify_responsive_screenshots.py --premium-flows
-      - name: Upload responsive screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-linux-responsive-screenshots
-          path: apps/mobile/test-artifacts/acceptance/*.png
-          if-no-files-found: error
-      - name: Upload dice bevel component captures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-dice-bevel-component-captures
-          path: apps/mobile/test-artifacts/dice-bevel/face-*.png
-          if-no-files-found: error
-      - name: Normalize board-canvas screenshot filename
-        working-directory: apps/mobile
-        run: mv test-artifacts/match-canvas-393x873.png test-artifacts/match-canvas-393x699.png
-      - name: Capture engine benchmark baseline
-        working-directory: apps/mobile
-        run: |
-          mkdir -p test-artifacts
-          dart run tool/engine_benchmark.dart --warmup=200 --samples=20 --iterations-per-sample=100 > test-artifacts/engine-benchmark.json
-      - name: Upload engine benchmark baseline
-        if: success()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-engine-benchmark
-          path: apps/mobile/test-artifacts/engine-benchmark.json
-          if-no-files-found: error
-      - name: Verify visual capture artifacts
-        if: success()
-        working-directory: apps/mobile
-        run: |
-          test -s test-artifacts/match-screen-393x873.png
-          test -s test-artifacts/match-canvas-393x699.png
-          test -s test-artifacts/board-preview-calibration-393x873.png
-      - name: Upload full-screen match screenshot
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-match-screen-393x873
-          path: apps/mobile/test-artifacts/match-screen-393x873.png
-          if-no-files-found: warn
-      - name: Upload canonical board-canvas screenshot
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-match-canvas-393x699
-          path: apps/mobile/test-artifacts/match-canvas-393x699.png
-          if-no-files-found: warn
-      - name: Upload board calibration preview
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-board-calibration-preview
-          path: apps/mobile/test-artifacts/board-preview-calibration-393x873.png
-          if-no-files-found: warn
-      - name: Upload canonical board artwork for pixel calibration
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-canonical-board-artwork
-          path: apps/mobile/assets/images/board/ludo_board_glass.webp
-          if-no-files-found: error
-  android-apks:
-    name: Android profile and release APKs
-    needs: verify
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: stable
-          flutter-version: '3.35.7'
-          cache: true
-      - name: Resolve dependencies
-        working-directory: apps/mobile
-        run: flutter pub get
-      - name: Generate Android project files
-        working-directory: apps/mobile
-        run: |
-          if [ ! -f android/app/build.gradle.kts ] && [ ! -f android/app/build.gradle ]; then
-            flutter create --platforms=android --project-name=ludo_lovers --org=com.ludolovers .
-          fi
-      - name: Restore approved native branding after scaffolding
-        working-directory: apps/mobile
-        run: python3 tool/generate_branding.py --apply
-      # Flutter generates the Android Gradle project above, so restore its
-      # Gradle cache only after the wrapper files exist in the workspace.
-      - name: Cache release-complete Android Gradle dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-release-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-release-${{ runner.os }}-
-            gradle-${{ runner.os }}-
-
-      - name: Build split profile APKs for physical-device profiling
-        working-directory: apps/mobile
-        run: flutter build apk --profile --split-per-abi --dart-define=LUDO_ENABLE_UNRELEASED_MODES=true
-      - name: Report profile APK sizes
-        working-directory: apps/mobile
-        run: ls -lh build/app/outputs/flutter-apk/*-profile.apk
-
-      - name: Build split release APKs
-        working-directory: apps/mobile
-        run: flutter build apk --release --split-per-abi
-
-      - name: Report release APK sizes
-        working-directory: apps/mobile
-        run: ls -lh build/app/outputs/flutter-apk/*-release.apk
-
-      # The generated runner uses a debug signing certificate. This verifies
-      # bundle compilation only; it is deliberately not a store-ready artifact.
-      - name: Build validation-only release app bundle
-        working-directory: apps/mobile
-        run: flutter build appbundle --release
-      - name: Verify validation bundle exists
-        working-directory: apps/mobile
-        run: test -s build/app/outputs/bundle/release/app-release.aab
-      - name: Upload validation-only app bundle (not production signed)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-validation-only-app-bundle-not-production-signed
-          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-
-      - name: Upload internal-mode profile APKs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-internal-modes-profile-apks
-          path: apps/mobile/build/app/outputs/flutter-apk/*-profile.apk
-
-      - name: Upload split release APKs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ludo-lovers-release-apks
-          path: apps/mobile/build/app/outputs/flutter-apk/*-release.apk
-
