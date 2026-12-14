@@ -1,6 +1,6 @@
-/// One pending lobby destination, including its return/reload operation.
+/// One pending application destination, including its return/reload operation.
 /// The route owner retains navigation and widget lifecycle responsibilities.
-class HomeRouteCoordinator {
+class AppRouteCoordinator {
   bool _opening = false;
   bool _disposed = false;
 

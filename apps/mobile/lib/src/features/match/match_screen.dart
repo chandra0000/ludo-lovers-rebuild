@@ -190,7 +190,6 @@ class _MatchScreenState extends State<MatchScreen>
   FeedbackPreferences _feedbackPreferences = const FeedbackPreferences();
   final _feedbackStore = const FeedbackPreferencesStore();
   var _feedback = MatchFeedback();
-  Future<void> _feedbackWrites = Future<void>.value();
   bool get _reduceMotion =>
       _feedbackPreferences.reduceMotion ||
       (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
@@ -216,19 +215,21 @@ class _MatchScreenState extends State<MatchScreen>
     if (_reduceMotion && _movementController.isAnimating) {
       _movementController.value = 1;
     }
-    _feedbackWrites = _feedbackWrites.then((_) async {
-      try {
-        await _feedbackStore.save(value);
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Game feedback settings could not be saved.'),
-            ),
-          );
-        }
+    unawaited(_saveFeedbackPreferences(value));
+  }
+
+  Future<void> _saveFeedbackPreferences(FeedbackPreferences value) async {
+    try {
+      await _feedbackStore.save(value);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Game feedback settings could not be saved.'),
+          ),
+        );
       }
-    });
+    }
   }
 
   void _playFeedback(MatchFeedbackCue cue, {int pitchBand = 0}) {
