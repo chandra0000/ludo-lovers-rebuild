@@ -10,13 +10,17 @@ class SavedMatchStore {
 
   static Future<T> _ordered<T>(Future<T> Function() operation) {
     final previous = _pending;
-    final result = previous == null ? operation() : previous.then((_) => operation());
+    final result =
+        previous == null ? operation() : previous.then((_) => operation());
     late final Future<void> tail;
     void release() {
       if (identical(_pending, tail)) _pending = null;
     }
-    tail = result.then<void>((_) => release(),
-        onError: (Object _, StackTrace __) => release());
+
+    tail = result.then<void>(
+      (_) => release(),
+      onError: (Object _, StackTrace __) => release(),
+    );
     _pending = tail;
     return result;
   }
