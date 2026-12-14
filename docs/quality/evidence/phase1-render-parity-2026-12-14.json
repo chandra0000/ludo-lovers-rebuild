@@ -1,0 +1,144 @@
+{
+  "baselineMain": "72c797d6e43e2d66981f9b6bd3d7c21e42696ded",
+  "baselineCaptureCommit": "9979989029d3b1e14bf6a46967f843b3025973e7",
+  "identicalBaselineTree": "0c20a0ebe36d311f983efd85a28cb0fd11d60182",
+  "method": "Fresh actual Flutter captures with bundled fonts; RGBA comparison at logical viewport resolution",
+  "captures": [
+    {
+      "file": "match-screen-320x640.png",
+      "width": 320,
+      "height": 640,
+      "differentPixels": 0,
+      "beforeSha256": "aea50e29cf773c679034cc0ab1605aed55eb250a27fd909c52277390da317ffa",
+      "afterSha256": "aea50e29cf773c679034cc0ab1605aed55eb250a27fd909c52277390da317ffa"
+    },
+    {
+      "file": "match-screen-360x800.png",
+      "width": 360,
+      "height": 800,
+      "differentPixels": 0,
+      "beforeSha256": "fa8151ba2ff50a2a37293aa328e587c4c0a9234d7e57d1b35035a9b427706bd7",
+      "afterSha256": "fa8151ba2ff50a2a37293aa328e587c4c0a9234d7e57d1b35035a9b427706bd7"
+    },
+    {
+      "file": "match-screen-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "c56d5cb768f2c7a9f708a4bdd4d6c102800526c4dbd1cd967f12d704e9262f46",
+      "afterSha256": "c56d5cb768f2c7a9f708a4bdd4d6c102800526c4dbd1cd967f12d704e9262f46"
+    },
+    {
+      "file": "match-screen-430x932.png",
+      "width": 430,
+      "height": 932,
+      "differentPixels": 0,
+      "beforeSha256": "8e1a1c08f9cb3f1aad46e09072a78d9852c85dc18d55c0a8c5a3e46f329f5ef3",
+      "afterSha256": "8e1a1c08f9cb3f1aad46e09072a78d9852c85dc18d55c0a8c5a3e46f329f5ef3"
+    },
+    {
+      "file": "extended-match-screen-320x568.png",
+      "width": 320,
+      "height": 568,
+      "differentPixels": 0,
+      "beforeSha256": "bc3e4f67619913cf66a230bc9529eeaa592b23b5a4182a768498cf031358b59d",
+      "afterSha256": "bc3e4f67619913cf66a230bc9529eeaa592b23b5a4182a768498cf031358b59d"
+    },
+    {
+      "file": "extended-match-screen-375x667.png",
+      "width": 375,
+      "height": 667,
+      "differentPixels": 0,
+      "beforeSha256": "40623aaf4ff9247a4d367930c1e29c15ff4ba2798d75a799d02ae8ec0965fae4",
+      "afterSha256": "40623aaf4ff9247a4d367930c1e29c15ff4ba2798d75a799d02ae8ec0965fae4"
+    },
+    {
+      "file": "extended-match-screen-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "3f78cb914145773163c50adf66a599fc75d319e3d271936d889e48f4d667bb6d",
+      "afterSha256": "3f78cb914145773163c50adf66a599fc75d319e3d271936d889e48f4d667bb6d"
+    },
+    {
+      "file": "extended-match-screen-440x956.png",
+      "width": 440,
+      "height": 956,
+      "differentPixels": 0,
+      "beforeSha256": "d2c0cfcf8c2634837f3aaf607dece46876f97eba2bdc258b139de73de6f990dd",
+      "afterSha256": "d2c0cfcf8c2634837f3aaf607dece46876f97eba2bdc258b139de73de6f990dd"
+    },
+    {
+      "file": "extended-match-screen-360x780.png",
+      "width": 360,
+      "height": 780,
+      "differentPixels": 0,
+      "beforeSha256": "d9f257dac2d2d48e7aa900c48cd879b9ad4902425c57fb38ab58345f0b2c73df",
+      "afterSha256": "d9f257dac2d2d48e7aa900c48cd879b9ad4902425c57fb38ab58345f0b2c73df"
+    },
+    {
+      "file": "extended-match-screen-600x1024.png",
+      "width": 600,
+      "height": 1024,
+      "differentPixels": 0,
+      "beforeSha256": "1507a9e1c96ab22ab721442e0ad5dc534c49054910258726234be22b8ddd4b14",
+      "afterSha256": "1507a9e1c96ab22ab721442e0ad5dc534c49054910258726234be22b8ddd4b14"
+    },
+    {
+      "file": "royal-ffa-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "1165c346a427a8bfd62c8cae75ef38973514d25b520de90c45a5402f180ce03d",
+      "afterSha256": "1165c346a427a8bfd62c8cae75ef38973514d25b520de90c45a5402f180ce03d"
+    },
+    {
+      "file": "royal-1v1-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "e3eb3bfa0a5527517f2b577fb57deed937b7a768b4dcdc340e78b5d17ca2c787",
+      "afterSha256": "e3eb3bfa0a5527517f2b577fb57deed937b7a768b4dcdc340e78b5d17ca2c787"
+    },
+    {
+      "file": "royal-computer-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "1d57d8ae945abfdb0938079a7786bf4dec4193bde71aa701e216e01bb8e56fcf",
+      "afterSha256": "1d57d8ae945abfdb0938079a7786bf4dec4193bde71aa701e216e01bb8e56fcf"
+    },
+    {
+      "file": "royal-team-up-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "0fa31adf9ed2f8e37d21472889be3378f16127caab8d45b0a7541f792fe77b0c",
+      "afterSha256": "0fa31adf9ed2f8e37d21472889be3378f16127caab8d45b0a7541f792fe77b0c"
+    },
+    {
+      "file": "royal-emoji-picker-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "79f1e242583b6c7c69d6d0c11d2141a7701d7faaec66f4c4d8b98acb793e4990",
+      "afterSha256": "79f1e242583b6c7c69d6d0c11d2141a7701d7faaec66f4c4d8b98acb793e4990"
+    },
+    {
+      "file": "royal-profile-bubble-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "a22371cd1be70f2a1d13e4a6bba51130e2bf017f98d505f789c5ffead752b7da",
+      "afterSha256": "a22371cd1be70f2a1d13e4a6bba51130e2bf017f98d505f789c5ffead752b7da"
+    },
+    {
+      "file": "royal-local-chat-393x873.png",
+      "width": 393,
+      "height": 873,
+      "differentPixels": 0,
+      "beforeSha256": "7e6abda23e1b1e39e7de75e34174e71ea421ca4813397c6260e4c16e4234711d",
+      "afterSha256": "7e6abda23e1b1e39e7de75e34174e71ea421ca4813397c6260e4c16e4234711d"
+    }
+  ]
+}

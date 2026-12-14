@@ -1,9 +1,9 @@
-import '../../game/application/match_session.dart';
-import '../../game/domain/player_color.dart';
+import 'match_session.dart';
+import '../domain/player_color.dart';
 
 /// Constructs versioned commands; MatchSession remains the only authority.
-class MatchController {
-  const MatchController._();
+class MatchCommandFactory {
+  const MatchCommandFactory._();
 
   static RollDiceCommand roll({
     required MatchSession session,

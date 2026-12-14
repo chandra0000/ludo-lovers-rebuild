@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../../game/application/match_session.dart';
+import '../../game/application/match_command_factory.dart';
 import '../../game/domain/player_color.dart';
 
 /// Pure AI turn policy. Scheduling and visual effects remain in the widget;
@@ -31,10 +32,9 @@ class MatchAiTurnPolicy {
     required int aiSeed,
   }) {
     final game = session.game;
-    return RollDiceCommand(
-      matchId: session.matchId,
-      actorId: session.actorFor(game.activePlayer),
-      expectedStateVersion: game.stateVersion,
+    return MatchCommandFactory.roll(
+      session: session,
+      player: game.activePlayer,
       commandId: 'ai-$aiSeed-${game.stateVersion}-roll',
       value: math.Random(aiSeed ^ game.stateVersion).nextInt(6) + 1,
     );
