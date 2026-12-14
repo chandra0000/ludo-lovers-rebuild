@@ -19,27 +19,40 @@ def write(path, text):
     path.write_text(text)
 
 def generate():
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageChops
     source = Image.open(ROOT / 'assets/images/branding/ludo_lovers_icon.webp').convert('RGB')
-    def logo(path, size, fraction, transparent=False):
+    def safe_mask(size):
+        # Leave one dp inside the Android 66dp safe circle for resampling.
+        mask = Image.new('L', (size * 4, size * 4))
+        inset = size * 4 * (1 - 64 / 108) / 2
+        ImageDraw.Draw(mask).ellipse((inset, inset, size * 4 - inset, size * 4 - inset), fill=255)
+        return mask.resize((size, size), Image.Resampling.LANCZOS)
+
+    def logo(path, size, fraction, transparent=False, adaptive=False):
         canvas = Image.new('RGBA' if transparent else 'RGB', (size,size), (0,0,0,0) if transparent else BG)
         thumb = source.resize((round(size*fraction),)*2, Image.Resampling.LANCZOS)
         canvas.paste(thumb, ((size-thumb.width)//2,)*2)
+        if adaptive:
+            # Preserve the full badge/crown/lettering. Only decorative source
+            # background beyond the protected identity disk becomes transparent.
+            canvas.putalpha(ImageChops.multiply(canvas.getchannel('A'), safe_mask(size)))
         path.parent.mkdir(parents=True,exist_ok=True)
         canvas.save(path)
     res = OUT/'android/res'
     for density,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
-        logo(res/f'mipmap-{density}/ic_launcher.png',size,.64)
-    # Entire square fits inside the adaptive safe circle (diameter 66/108).
-    logo(res/'drawable-nodpi/launcher_foreground.png',432,.42,True)
+        logo(res/f'mipmap-{density}/ic_launcher.png',size,.92)
+    # Larger badge while all identifying artwork remains inside the safe circle.
+    logo(res/'drawable-nodpi/launcher_foreground.png',432,.60,True,True)
     logo(res/'drawable-nodpi/launch_logo.png',192,1)
     logo(res/'drawable-nodpi/splash_icon.png',288,.46,True)
     # Monochrome silhouette is a launcher-only derivative, never the full-color asset.
     mono=Image.new('RGBA',(432,432));mask=Image.new('L',(432,432))
     # Use source luminance inside the same safe square; dark background transparent.
     from PIL import ImageOps
-    tile=ImageOps.grayscale(source.resize((181,181),Image.Resampling.LANCZOS)).point(lambda v: 255 if v>85 else 0)
-    mask.paste(tile,(125,125));mono.paste('white',(0,0,432,432),mask)
+    tile_size=round(432*.60)
+    tile=ImageOps.grayscale(source.resize((tile_size,tile_size),Image.Resampling.LANCZOS)).point(lambda v: 255 if v>85 else 0)
+    mask.paste(tile,((432-tile_size)//2,)*2)
+    mask=ImageChops.multiply(mask,safe_mask(432));mono.paste('white',(0,0,432,432),mask)
     mono.save(res/'drawable-nodpi/launcher_monochrome.png')
     for version,monochrome in [('v26',''),('v33','<monochrome android:drawable="@drawable/launcher_monochrome"/>')]:
         write(res/f'mipmap-anydpi-{version}/ic_launcher.xml',f'<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/royal_background"/><foreground android:drawable="@drawable/launcher_foreground"/>{monochrome}</adaptive-icon>\n')
