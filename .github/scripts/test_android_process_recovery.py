@@ -134,6 +134,30 @@ class RecoveryContractTest(unittest.TestCase):
                                  appliedCommandIds=['match-0-roll', 'match-1-pass'])
             self.assertEqual('one-authorized-no-move-pass', unchanged_match(before, after, count))
 
+    def test_pending_six_may_deploy_only_first_equivalent_pawn_once(self):
+        for count in [2, 3]:
+            before = snapshot(count, 6)
+            after = copy.deepcopy(before)
+            after['game'].update(stateVersion=2, diceValue=None,
+                                 appliedCommandIds=['match-0-roll', 'match-1-move-0'])
+            after['game']['players'][0]['pawnProgress'][0] = 0
+            self.assertEqual('one-authorized-yard-release', unchanged_match(before, after, count))
+            self.assertEqual('identical', unchanged_match(after, copy.deepcopy(after), count))
+            for mutate in [
+                lambda s: s['game']['players'][0].update(pawnProgress=[1, -1, -1, -1]),
+                lambda s: s['game']['players'][1].update(pawnProgress=[0, -1, -1, -1]),
+                lambda s: s['game'].update(activePlayer='magenta'),
+                lambda s: s['game'].update(appliedCommandIds=['match-0-roll', 'match-1-move-1']),
+            ]:
+                invalid = copy.deepcopy(after)
+                mutate(invalid)
+                with self.assertRaises(AssertionError):
+                    unchanged_match(before, invalid, count)
+            wrong_roll = copy.deepcopy(before)
+            wrong_roll['game']['diceValue'] = 3
+            with self.assertRaises(AssertionError):
+                unchanged_match(wrong_roll, after, count)
+
     def test_illegal_recovery_mutations_fail(self):
         before = snapshot()
         for mutation in [
