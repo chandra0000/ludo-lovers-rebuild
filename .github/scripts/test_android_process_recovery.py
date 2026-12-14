@@ -92,6 +92,30 @@ class RecoveryContractTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 require_disposable_emulator(serial, qemu)
 
+    def test_v5_continuation_rejects_absorbing_and_unknown_states(self):
+        value = snapshot()
+        value['schemaVersion'] = 5
+        value['humanDiceState'] = dict(algorithm='dart-vm-mwc@1', low=1, high=1)
+        def decode(data):
+            import xml.etree.ElementTree as ET
+            root = ET.Element('map')
+            ET.SubElement(root, 'string', name='flutter.saved_local_match_v1').text = json.dumps(data)
+            return decode_preferences(ET.tostring(root, encoding='unicode'))
+        self.assertEqual(value, decode(value))
+        for low, high in [(0, 0), (0xffffffff, 0xffffda60), (1, 0xffffffff)]:
+            bad = copy.deepcopy(value)
+            bad['humanDiceState'].update(low=low, high=high)
+            with self.assertRaises(ValueError):
+                decode(bad)
+        bad = copy.deepcopy(value)
+        bad['humanDiceState']['algorithm'] = 'unknown'
+        with self.assertRaises(ValueError):
+            decode(bad)
+        bad = copy.deepcopy(value)
+        bad['humanDiceState']['low'] = 2
+        with self.assertRaises(AssertionError):
+            unchanged_match(value, bad, 2)
+
     def test_native_xml_is_required(self):
         value = snapshot()
         xml = '<map><string name="flutter.saved_local_match_v1">' + json.dumps(value) + '</string></map>'

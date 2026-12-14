@@ -34,7 +34,7 @@ def decode_preferences(text):
         rng = value.get('humanDiceState')
         if (not isinstance(rng, dict) or rng.get('algorithm') != 'dart-vm-mwc@1' or
             any(type(rng.get(k)) is not int or not 0 <= rng[k] <= 0xffffffff for k in ('low', 'high')) or
-            (rng['low'] == 0 and rng['high'] == 0)):
+            not 0 < ((rng['high'] << 32) | rng['low']) < ((0xffffda61 << 32) - 1)):
             raise ValueError('Malformed native dice continuation')
     return value
 

@@ -15,8 +15,14 @@ class LocalDiceState {
 
   static BigInt _advance(BigInt value) =>
       (_multiplier * (value & _mask32) + (value >> 32)) & _mask64;
-  static LocalDiceState _fromBits(BigInt value) =>
-      LocalDiceState._((value & _mask32).toInt(), (value >> 32).toInt());
+  static LocalDiceState _fromBits(BigInt value) {
+    if (value <= BigInt.zero ||
+        value >= (_multiplier << 32) - BigInt.one) {
+      throw const FormatException('Degenerate local dice state');
+    }
+    return LocalDiceState._(
+        (value & _mask32).toInt(), (value >> 32).toInt());
+  }
 
   factory LocalDiceState.seeded(int seed) {
     var n = BigInt.from(seed) & _mask64;
@@ -66,6 +72,6 @@ class LocalDiceState {
         (low == 0 && high == 0)) {
       throw const FormatException('Invalid local dice state');
     }
-    return LocalDiceState._(low, high);
+    return _fromBits((BigInt.from(high) << 32) | BigInt.from(low));
   }
 }

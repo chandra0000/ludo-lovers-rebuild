@@ -76,6 +76,8 @@ void main() {
         SavedMatch(game: LudoGame.initial(), aiPlayers: {}, aiSeed: 17);
     for (final state in [
       null,
+      {'algorithm': LocalDiceState.algorithm, 'low': 0xffffffff, 'high': 0xffffda60},
+      {'algorithm': LocalDiceState.algorithm, 'low': 1, 'high': 0xffffffff},
       {'algorithm': 'unknown', 'low': 1, 'high': 1},
       {'algorithm': LocalDiceState.algorithm, 'low': 0, 'high': 0},
       {'algorithm': LocalDiceState.algorithm, 'low': -1, 'high': 1},
