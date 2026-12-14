@@ -5,12 +5,19 @@ import '../../domain/persistence/saved_match.dart';
 class SavedMatchStore {
   const SavedMatchStore();
   static const _storageKey = 'saved_local_match_v1';
-  static Future<void> _pending = Future<void>.value();
+  static Future<void>? _pending;
   static int _generation = 0;
 
   static Future<T> _ordered<T>(Future<T> Function() operation) {
-    final result = _pending.then((_) => operation());
-    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    final previous = _pending;
+    final result = previous == null ? operation() : previous.then((_) => operation());
+    late final Future<void> tail;
+    void release() {
+      if (identical(_pending, tail)) _pending = null;
+    }
+    tail = result.then<void>((_) => release(),
+        onError: (Object _, StackTrace __) => release());
+    _pending = tail;
     return result;
   }
 
