@@ -17,21 +17,79 @@ void main() {
     expect(ArchitectureImportGraph.read(Directory('lib')).cycles(), isEmpty);
   });
 
+  test('production public authorities have unique type names', () {
+    expect(
+        ArchitectureImportGraph.read(Directory('lib')).duplicatePublicTypes(),
+        isEmpty);
+  });
+
+  test('misplaced domain, storage backedges and missing imports fail closed',
+      () {
+    for (final sources in [
+      {
+        'features/game/domain/presenter.dart':
+            "import 'package:riverpod/riverpod.dart';"
+      },
+      {
+        'src/game/infrastructure/store.dart':
+            "import '../../features/ui.dart';",
+        'src/features/ui.dart': ''
+      },
+      {'src/game/domain/rules.dart': "import 'missing.dart';"},
+    ]) {
+      expect(ArchitectureImportGraph(sources).engineViolations(), hasLength(1));
+    }
+  });
+
+  test('part ownership cannot smuggle presentation into canonical engine paths',
+      () {
+    final graph = ArchitectureImportGraph({
+      'src/features/ui.dart': "library ui; part '../game/domain/part.dart';",
+      'src/game/domain/part.dart': 'part of ui;',
+    });
+    expect(graph.engineViolations(), hasLength(1));
+  });
+
+  test('duplicate public authority fails while private helpers remain local',
+      () {
+    final graph = ArchitectureImportGraph({
+      'a.dart': 'class MatchSession {} class _Helper {}',
+      'b.dart': 'class MatchSession {} class _Helper {}',
+    });
+    expect(graph.duplicatePublicTypes(), {
+      'MatchSession': ['a.dart', 'b.dart']
+    });
+  });
+
   for (final directive in [
     "import 'dart:ui';",
     "export 'dart:ui';",
     "import 'dart:math' if (dart.library.ui) 'package:flutter/widgets.dart';",
     "export 'dart:math' if (dart.library.ui) 'package:flame/game.dart';",
     "import 'package:ludo_lovers/src/features/home/home_screen.dart';",
-    "part '../../features/home/view.dart';",
     "import '../../../../outside.dart';",
   ]) {
     test('boundary guard rejects $directive', () {
-      final graph =
-          ArchitectureImportGraph({'src/game/domain/example.dart': directive});
+      final graph = ArchitectureImportGraph({
+        'src/game/domain/example.dart': directive,
+        'src/features/home/home_screen.dart': '',
+        'src/features/home/view.dart': '',
+      });
       expect(graph.engineViolations(), hasLength(1));
     });
   }
+
+  test('engine cannot include a presentation part', () {
+    final graph = ArchitectureImportGraph({
+      'src/game/domain/example.dart': "part '../../features/home/view.dart';",
+      'src/features/home/view.dart':
+          "part of '../../game/domain/example.dart';",
+    });
+    expect(graph.engineViolations().where((v) => v.contains('part crosses')),
+        hasLength(1));
+    expect(graph.engineViolations().where((v) => v.contains('depends outside')),
+        hasLength(1));
+  });
 
   test('comments and strings cannot create fake dependencies', () {
     final graph = ArchitectureImportGraph({
