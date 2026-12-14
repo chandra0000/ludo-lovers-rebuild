@@ -1,3 +1,4 @@
+import 'preferences_operation_queue.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/feedback_preferences.dart';
@@ -6,25 +7,8 @@ import '../../domain/feedback_preferences.dart';
 class FeedbackPreferencesStore {
   const FeedbackPreferencesStore();
   static const storageKey = 'game_feedback_preferences_v1';
-  static Future<void>? _pending;
 
-  static Future<T> _ordered<T>(Future<T> Function() action) {
-    final previous = _pending;
-    final result = previous == null ? action() : previous.then((_) => action());
-    late final Future<void> tail;
-    void release() {
-      if (identical(_pending, tail)) _pending = null;
-    }
-
-    tail = result.then<void>(
-      (_) => release(),
-      onError: (Object _, StackTrace __) => release(),
-    );
-    _pending = tail;
-    return result;
-  }
-
-  Future<FeedbackPreferences> load() => _ordered(() async {
+  Future<FeedbackPreferences> load() => PreferencesOperationQueue.run(() async {
         final preferences = await SharedPreferences.getInstance();
         // Other preference stores share the plugin cache. Read acknowledged state.
         await preferences.reload();
@@ -52,7 +36,8 @@ class FeedbackPreferencesStore {
         return const FeedbackPreferences();
       });
 
-  Future<void> save(FeedbackPreferences value) => _ordered(() async {
+  Future<void> save(FeedbackPreferences value) =>
+      PreferencesOperationQueue.run(() async {
         final preferences = await SharedPreferences.getInstance();
         try {
           if (!await preferences.setString(

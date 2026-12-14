@@ -25,9 +25,11 @@ Five cases failed on the combined baseline before production edits:
 - false/throwing corrupt-setting cleanup hides failure or leaves stale cache (two cases);
 - slow older save overwrites a newer screen preference (one case).
 
-FeedbackPreferencesStore now orders load/save/cleanup globally, releases idle queue futures, checks native acknowledgements, reloads cache on failure, and reads acknowledged native data on load. Malformed cleanup removes only feedback data. Saved matches, names and unrelated settings remain intact. This is not a claim of filesystem fsync or power-loss transaction safety.
+FeedbackPreferencesStore and SavedMatchStore now share one extracted PreferencesOperationQueue: feedback reload cannot replace a match's optimistic cache while its native write is pending. The match writer-generation/clear protections are unchanged. The queue releases idle futures; feedback writes/cleanup check acknowledgements and reload cache after failures. Malformed cleanup removes only feedback data. Saved matches, names and unrelated settings remain intact. This is not a claim of filesystem fsync or power-loss transaction safety.
 
 FeedbackSettingsController owns presentation state, retry/error outcomes and listener disposal. Changes cannot overwrite unread settings after load failure. Old completion/errors cannot replace a newer outcome. “Saved” appears only after a successful write, not merely because defaults loaded.
+
+A sixth targeted reproduction on the initial Phase 3 checkpoint exposed that feedback reload could replace an acknowledged v1 match with stale v0 cache. The complete suite also caught stale mode/player-count reads. The shared queue corrects this without relaxing the existing match/mode assertions; its regression checks both the exact restored snapshot and absence of reload during a native write. These were caught before merging Phase 3.
 
 ## Responsive and visual acceptance
 
