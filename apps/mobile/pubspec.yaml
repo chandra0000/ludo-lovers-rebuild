@@ -27,6 +27,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/licenses/dart-sdk-mwc-LICENSE
     - assets/audio/
     - assets/images/board/ludo_board_glass.webp
     - assets/images/board/extracted/

@@ -28,8 +28,14 @@ def decode_preferences(text):
     if len(entries) != 1:
         raise ValueError('Expected one actual native saved-match preference')
     value = json.loads(entries[0].text)
-    if value.get('schemaVersion') != 4 or not isinstance(value.get('game'), dict):
+    if value.get('schemaVersion') not in (4, 5) or not isinstance(value.get('game'), dict):
         raise ValueError('Unexpected native snapshot schema')
+    if value.get('schemaVersion') == 5:
+        rng = value.get('humanDiceState')
+        if (not isinstance(rng, dict) or rng.get('algorithm') != 'dart-vm-mwc@1' or
+            any(type(rng.get(k)) is not int or not 0 <= rng[k] <= 0xffffffff for k in ('low', 'high')) or
+            (rng['low'] == 0 and rng['high'] == 0)):
+            raise ValueError('Malformed native dice continuation')
     return value
 
 
@@ -78,6 +84,8 @@ def find_action(label, seconds=30, scroll=False, activate=True):
 
 def unchanged_match(before, after, count):
     """Accept only unchanged recovery or one legitimate no-move pass after roll."""
+    if before.get('schemaVersion') == 5:
+        assert before.get('humanDiceState') == after.get('humanDiceState'), 'Recovery must not reroll or advance RNG'
     roster = ['orange', 'magenta'] if count == 2 else ['orange', 'green', 'magenta']
     for snapshot in [before, after]:
         game = snapshot['game']

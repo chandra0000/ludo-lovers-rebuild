@@ -40,17 +40,18 @@ void main() {
       throw StateError('Unexpected ${call.method}');
     });
     final old = MatchPersistenceController();
-    final newer = MatchPersistenceController();
     final first = old.persist(_saved(1));
-    final second = old.persist(_saved(2));
-    final third = newer.persist(_saved(3));
     await firstStarted.future;
+    final second = old.persist(_saved(2));
+    final newer = MatchPersistenceController();
+    final third = newer.persist(_saved(3));
     await Future<void>.delayed(Duration.zero);
     final beforeRelease = List<int>.of(started);
     release.complete();
     await Future.wait([first, second, third]);
     expect(beforeRelease, [1]);
-    expect(started, [1, 2, 3]);
+    expect(started, [1, 3]);
+    expect(old.lastSaveSucceeded, isFalse);
     expect(SavedMatch.decode(durable[key] as String).aiSeed, 3);
   });
 
@@ -77,6 +78,31 @@ void main() {
     release.complete();
     await Future.wait([writing, clearing]);
     expect(await store.load(refresh: true), isNull);
+  });
+
+
+  test('clear and newer owners reject late saves from an exited screen', () async {
+    final durable = <String, Object>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getAll') return Map<String, Object>.from(durable);
+      final args = call.arguments as Map;
+      if (call.method == 'setString') { durable[args['key'] as String] = args['value'] as String; return true; }
+      if (call.method == 'remove') { durable.remove(args['key']); return true; }
+      throw StateError('Unexpected storage operation');
+    });
+    const store = SavedMatchStore();
+    final old = MatchPersistenceController();
+    await old.persist(_saved(1));
+    await store.clear();
+    await old.persist(_saved(2));
+    expect(old.lastSaveSucceeded, isFalse);
+    expect(await store.load(), isNull);
+    final current = MatchPersistenceController();
+    await current.persist(_saved(3));
+    await old.persist(_saved(4));
+    expect((await store.load())!.aiSeed, 3);
+    expect(current.lastSaveSucceeded, isTrue);
+    expect(old.lastSaveSucceeded, isFalse);
   });
 
   for (final thrown in [false, true]) {
