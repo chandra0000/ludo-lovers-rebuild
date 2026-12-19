@@ -276,6 +276,9 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
       '${color.name}-$pawnIndex',
       GlobalKey<ShakeFeedbackWrapperState>.new,
     );
+    final isLandingPawn = widget.lastLandingPlan?.player == color &&
+        widget.lastLandingPlan?.pawnIndex == pawnIndex;
+    final landingSequence = isLandingPawn ? widget.landingSequence : 0;
     return Positioned(
       left: tapPosition.dx - hitTargetWidth / 2,
       top: tapPosition.dy - hitTargetHeight / 2,
@@ -326,14 +329,10 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
                           : 0,
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey(
-                          'landing-${color.name}-$pawnIndex-'
-                          '${widget.lastLandingPlan?.player == color && widget.lastLandingPlan?.pawnIndex == pawnIndex ? widget.landingSequence : 0}',
+                          'landing-${color.name}-$pawnIndex-$landingSequence',
                         ),
                         tween: Tween(
-                          begin: (widget.lastLandingPlan?.player == color &&
-                                      widget.lastLandingPlan?.pawnIndex ==
-                                          pawnIndex) &&
-                                  !widget.reduceMotion
+                          begin: isLandingPawn && !widget.reduceMotion
                               ? 1.12
                               : 1.0,
                           end: 1.0,
