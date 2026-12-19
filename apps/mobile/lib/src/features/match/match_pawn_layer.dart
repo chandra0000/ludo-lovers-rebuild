@@ -181,8 +181,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         height: 8,
         child: IgnorePointer(
           child: Semantics(
-            label:
-                '${player.color.name} · ${finished.length}/'
+            label: '${player.color.name} · ${finished.length}/'
                 '${widget.game.configuration.finishTarget} home',
             hidden: index != 0,
             child: DecoratedBox(
