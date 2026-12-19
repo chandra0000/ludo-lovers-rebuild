@@ -311,8 +311,8 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
             child: RepaintBoundary(
               child: Center(
                 child: Transform.translate(
-                offset: Offset.zero,
-                child: ShakeFeedbackWrapper(
+                  offset: Offset.zero,
+                  child: ShakeFeedbackWrapper(
                   key: shakeKey,
                   child: AnimatedScale(
                     scale: 1,
