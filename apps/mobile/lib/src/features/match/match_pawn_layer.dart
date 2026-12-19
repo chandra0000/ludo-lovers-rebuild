@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
-import '../../../features/game/presentation/widgets/legal_pawn_emphasis.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
+import '../../../features/game/presentation/widgets/legal_pawn_emphasis.dart';
 
 import '../../game/domain/board_geometry.dart';
 import '../../game/domain/ludo_game.dart';
@@ -106,8 +106,10 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
   }
 
   List<Widget> _buildPawnsWithClusters(double canvasScale) {
-    // Index players once per frame instead of searching for each pawn.
+    // Cache the immutable roster and legal-move set across animation frames;
+    // only positions/clusters vary while a pawn is moving.
     final playersByColor = _playersByColor;
+    final positions = <(PlayerColor, int), NormalizedBoardPoint>{};
     final clusters = <int, List<({PlayerColor color, int pawnIndex})>>{};
     for (final color in widget.game.configuration.activePlayers) {
       final player = playersByColor[color]!;
@@ -116,6 +118,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
           pawnIndex++) {
         if (_isRestingHome(player, pawnIndex)) continue;
         final point = _pawnPosition(player, pawnIndex);
+        positions[(color, pawnIndex)] = point;
         final key = PawnLayoutSolver.clusterKey(point);
         clusters.putIfAbsent(key, () => []).add(
           (color: color, pawnIndex: pawnIndex),
@@ -142,6 +145,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
               pawnIndex,
               playersByColor[color]!,
               clusters,
+              positions,
               legalIndices,
               canvasScale,
             ),
@@ -198,11 +202,12 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
     int pawnIndex,
     LudoPlayer player,
     Map<int, List<({PlayerColor color, int pawnIndex})>> clusters,
+    Map<(PlayerColor, int), NormalizedBoardPoint> positions,
     Set<int> legalIndices,
     double canvasScale,
   ) {
     final progress = player.pawnProgress[pawnIndex];
-    final normalized = _pawnPosition(player, pawnIndex);
+    final normalized = positions[(color, pawnIndex)]!;
     final canvasPoint = BoardGeometry.canvasPosition(normalized);
     final occupants = clusters[PawnLayoutSolver.clusterKey(normalized)] ??
         [
