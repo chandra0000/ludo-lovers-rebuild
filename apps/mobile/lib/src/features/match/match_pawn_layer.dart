@@ -308,10 +308,11 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
                 : canExplainInvalidMove
                     ? () => widget.onInvalidMove(pawnIndex)
                     : null,
-            child: Center(
-              child: Transform.translate(
-                offset: Offset.zero,
-                child: ShakeFeedbackWrapper(
+            child: RepaintBoundary(
+              child: Center(
+                child: Transform.translate(
+                  offset: Offset.zero,
+                  child: ShakeFeedbackWrapper(
                   key: shakeKey,
                   child: AnimatedScale(
                     scale: 1,
@@ -363,6 +364,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
                     ),
                   ),
                 ),
+              ),
               ),
             ),
           ),
