@@ -17,7 +17,7 @@ import 'match_move_presentation_plan.dart';
 
 /// Renders engine-owned pawn state. Callbacks request actions; this layer never
 /// applies commands, schedules turns, owns tickers or changes game rules.
-class MatchPawnLayer extends StatelessWidget {
+class MatchPawnLayer extends StatefulWidget {
   const MatchPawnLayer({
     super.key,
     required this.game,
@@ -26,9 +26,9 @@ class MatchPawnLayer extends StatelessWidget {
     required this.isTurnResolutionPending,
     required this.aiPlayers,
     required this.shakeKeys,
-    required this.reduceMotion,
+    required this.widget.reduceMotion,
     required this.lastLandingPlan,
-    required this.landingSequence,
+    required this.widget.landingSequence,
     required this.onMove,
     required this.onInvalidMove,
   });
@@ -39,23 +39,48 @@ class MatchPawnLayer extends StatelessWidget {
   final bool isTurnResolutionPending;
   final Set<PlayerColor> aiPlayers;
   final Map<String, GlobalKey<ShakeFeedbackWrapperState>> shakeKeys;
-  final bool reduceMotion;
+  final bool widget.reduceMotion;
   final MatchMovePresentationPlan? lastLandingPlan;
-  final int landingSequence;
+  final int widget.landingSequence;
   final ValueChanged<int> onMove;
   final ValueChanged<int> onInvalidMove;
 
   @override
-  Widget build(BuildContext context) => _PawnTargets(
-        children: _buildPawnsWithClusters(canvasScale),
-      );
+  State<MatchPawnLayer> createState() => _MatchPawnLayerState();
+}
+
+class _MatchPawnLayerState extends State<MatchPawnLayer> {
+  // The legal-move projection and roster are immutable for a given game
+  // snapshot. Animation ticks reuse the same snapshot, so retain these
+  // derived values instead of rebuilding them on every rendered frame.
+  LudoGame? _projectionGame;
+  Map<PlayerColor, LudoPlayer> _playersByColor = const {};
+  Set<int> _legalIndices = const {};
+
+  void _ensureProjection() {
+    final game = widget.game;
+    if (identical(_projectionGame, game)) return;
+    _projectionGame = game;
+    _playersByColor = {
+      for (final player in game.players) player.color: player,
+    };
+    _legalIndices = game.legalPawnIndices().toSet();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _ensureProjection();
+    return _PawnTargets(
+      children: _buildPawnsWithClusters(widget.canvasScale),
+    );
+  }
 
   NormalizedBoardPoint _pawnPosition(
-    PlayerColor color,
+    LudoPlayer player,
     int pawnIndex,
   ) {
-    final player = game.players.firstWhere((item) => item.color == color);
-    final captured = animations.captures[(color, pawnIndex)];
+    final color = player.color;
+    final captured = widget.animations.captures[(color, pawnIndex)];
     if (captured != null) {
       return PawnAnimator.position(
         color: color,
@@ -71,27 +96,25 @@ class MatchPawnLayer extends StatelessWidget {
       color: color,
       pawnIndex: pawnIndex,
       progress: player.pawnProgress[pawnIndex],
-      isMoving: animations.pawn.color == color &&
-          animations.pawn.pawnIndex == pawnIndex,
-      startProgress: animations.pawn.startProgress,
-      endProgress: animations.pawn.endProgress,
-      animationValue: animations.approach,
+      isMoving: widget.animations.pawn.color == color &&
+          widget.animations.pawn.pawnIndex == pawnIndex,
+      startProgress: widget.animations.pawn.startProgress,
+      endProgress: widget.animations.pawn.endProgress,
+      animationValue: widget.animations.approach,
     );
   }
 
   List<Widget> _buildPawnsWithClusters(double canvasScale) {
     // Index players once per frame instead of searching for each pawn.
-    final playersByColor = {
-      for (final player in game.players) player.color: player,
-    };
+    final playersByColor = _playersByColor;
     final clusters = <int, List<({PlayerColor color, int pawnIndex})>>{};
-    for (final color in game.configuration.activePlayers) {
+    for (final color in widget.game.configuration.activePlayers) {
       final player = playersByColor[color]!;
       for (var pawnIndex = 0;
           pawnIndex < player.pawnProgress.length;
           pawnIndex++) {
         if (_isRestingHome(player, pawnIndex)) continue;
-        final point = _pawnPosition(color, pawnIndex);
+        final point = _pawnPosition(player, pawnIndex);
         final key = PawnLayoutSolver.clusterKey(point);
         clusters.putIfAbsent(key, () => []).add(
           (color: color, pawnIndex: pawnIndex),
@@ -108,9 +131,9 @@ class MatchPawnLayer extends StatelessWidget {
             : a.pawnIndex.compareTo(b.pawnIndex);
       });
     }
-    final legalIndices = game.legalPawnIndices().toSet();
+    final legalIndices = _legalIndices;
     return [
-      for (final color in game.configuration.activePlayers)
+      for (final color in widget.game.configuration.activePlayers)
         for (var pawnIndex = 0; pawnIndex < 4; pawnIndex++)
           if (!_isRestingHome(playersByColor[color]!, pawnIndex))
             _buildPawn(
@@ -121,13 +144,13 @@ class MatchPawnLayer extends StatelessWidget {
               legalIndices,
               canvasScale,
             ),
-      for (final player in game.players) ..._homeTokens(player),
+      for (final player in widget.game.players) ..._homeTokens(player),
     ];
   }
 
   bool _isRestingHome(LudoPlayer player, int pawn) =>
       player.pawnProgress[pawn] == finishProgress &&
-      !animations.pawn.matches(player.color, pawn);
+      !widget.widget.animations.pawn.matches(player.color, pawn);
 
   Iterable<Widget> _homeTokens(LudoPlayer player) sync* {
     final finished = [
@@ -154,7 +177,7 @@ class MatchPawnLayer extends StatelessWidget {
         child: IgnorePointer(
           child: Semantics(
             label:
-                '${player.color.name} · ${finished.length}/${game.configuration.finishTarget} home',
+                '${player.color.name} · ${finished.length}/${widget.widget.game.configuration.finishTarget} home',
             hidden: index != 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -178,7 +201,7 @@ class MatchPawnLayer extends StatelessWidget {
     double canvasScale,
   ) {
     final progress = player.pawnProgress[pawnIndex];
-    final normalized = _pawnPosition(color, pawnIndex);
+    final normalized = _pawnPosition(player, pawnIndex);
     final canvasPoint = BoardGeometry.canvasPosition(normalized);
     final occupants = clusters[PawnLayoutSolver.clusterKey(normalized)] ??
         [
@@ -194,25 +217,25 @@ class MatchPawnLayer extends StatelessWidget {
         ? (occupants.length <= 4 ? 27.0 * .75 : 16.0)
         : (progress == -1 ? 30.0 : 27.0);
     final isHumanTurn =
-        !aiPlayers.contains(color) && color == game.activePlayer;
-    final canMove = !animations.isDiceAnimating &&
-        !animations.movement.isAnimating &&
+        !widget.aiPlayers.contains(color) && color == widget.game.activePlayer;
+    final canMove = !widget.animations.isDiceAnimating &&
+        !widget.animations.movement.isAnimating &&
         !isTurnResolutionPending &&
         isHumanTurn &&
         legalIndices.contains(pawnIndex);
-    final canExplainInvalidMove = !animations.isDiceAnimating &&
-        !animations.movement.isAnimating &&
+    final canExplainInvalidMove = !widget.animations.isDiceAnimating &&
+        !widget.animations.movement.isAnimating &&
         !isTurnResolutionPending &&
         isHumanTurn &&
-        game.diceValue != null &&
+        widget.game.diceValue != null &&
         !legalIndices.contains(pawnIndex);
     final moving =
-        animations.pawn.matches(color, pawnIndex) && animations.approach < 1;
-    final steps = animations.pawn.endProgress - animations.pawn.startProgress;
+        widget.animations.pawn.matches(color, pawnIndex) && widget.animations.approach < 1;
+    final steps = widget.animations.pawn.endProgress - widget.animations.pawn.startProgress;
     final hop =
-        moving ? math.sin(math.pi * ((animations.approach * steps) % 1)) : 0.0;
+        moving ? math.sin(math.pi * ((widget.animations.approach * steps) % 1)) : 0.0;
     final stretch = 1 + .08 * hop;
-    final isCurrentPlayer = color == game.activePlayer;
+    final isCurrentPlayer = color == widget.game.activePlayer;
     final friendly = occupants
         .where((p) => p.color == color && legalIndices.contains(p.pawnIndex))
         .toList();
@@ -230,14 +253,14 @@ class MatchPawnLayer extends StatelessWidget {
               : canvasPoint.x + offset.dx,
           canvasPoint.y + offset.dy,
         ) +
-        Offset(0, canMove && legalIndices.length > 1 && !reduceMotion ? -3 : 0);
+        Offset(0, canMove && legalIndices.length > 1 && !widget.reduceMotion ? -3 : 0);
 
     // The canvas is scaled to fit the phone. Expand the design-space hitbox
     // inversely so its transformed physical bounds never fall below 48×48 dp.
     final target = canMove && legalIndices.length > 1 ? 57.6 : 48.0;
     final hitTargetWidth = math.max(target, target / canvasScale);
     final hitTargetHeight = hitTargetWidth;
-    final shakeKey = shakeKeys.putIfAbsent(
+    final shakeKey = widget.shakeKeys.putIfAbsent(
       '${color.name}-$pawnIndex',
       GlobalKey<ShakeFeedbackWrapperState>.new,
     );
@@ -267,9 +290,9 @@ class MatchPawnLayer extends StatelessWidget {
             key: Key('pawn_${color.name}_$pawnIndex'),
             behavior: HitTestBehavior.opaque,
             onTap: canMove
-                ? () => onMove(pawnIndex)
+                ? () => widget.onMove(pawnIndex)
                 : canExplainInvalidMove
-                    ? () => onInvalidMove(pawnIndex)
+                    ? () => widget.onInvalidMove(pawnIndex)
                     : null,
             child: Center(
               child: Transform.translate(
@@ -278,29 +301,29 @@ class MatchPawnLayer extends StatelessWidget {
                   key: shakeKey,
                   child: AnimatedScale(
                     scale: 1,
-                    duration: reduceMotion
+                    duration: widget.reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 180),
                     child: Transform.rotate(
-                      angle: animations.pawn.color == color &&
-                              animations.pawn.pawnIndex == pawnIndex
-                          ? math.sin(animations.movement.value * math.pi * 2) *
+                      angle: widget.animations.pawn.color == color &&
+                              widget.animations.pawn.pawnIndex == pawnIndex
+                          ? math.sin(widget.animations.movement.value * math.pi * 2) *
                               0.08
                           : 0,
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey(
-                          'landing-${color.name}-$pawnIndex-${lastLandingPlan?.player == color && lastLandingPlan?.pawnIndex == pawnIndex ? landingSequence : 0}',
+                          'landing-${color.name}-$pawnIndex-${widget.lastLandingPlan?.player == color && widget.lastLandingPlan?.pawnIndex == pawnIndex ? widget.landingSequence : 0}',
                         ),
                         tween: Tween(
-                          begin: (lastLandingPlan?.player == color &&
-                                      lastLandingPlan?.pawnIndex ==
+                          begin: (widget.lastLandingPlan?.player == color &&
+                                      widget.lastLandingPlan?.pawnIndex ==
                                           pawnIndex) &&
-                                  !reduceMotion
+                                  !widget.reduceMotion
                               ? 1.12
                               : 1.0,
                           end: 1.0,
                         ),
-                        duration: reduceMotion
+                        duration: widget.reduceMotion
                             ? Duration.zero
                             : const Duration(milliseconds: 260),
                         curve: Curves.easeOutBack,
@@ -309,7 +332,7 @@ class MatchPawnLayer extends StatelessWidget {
                         child: LegalPawnEmphasis(
                           canvasScale: canvasScale,
                           movable: canMove && legalIndices.length > 1,
-                          reducedMotion: reduceMotion,
+                          reducedMotion: widget.reduceMotion,
                           badge: stacked ? pawnIndex + 1 : null,
                           child: Transform.scale(
                             scaleX: 1 / math.sqrt(stretch),
