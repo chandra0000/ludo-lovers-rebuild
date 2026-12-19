@@ -1,5 +1,6 @@
-import '../../../features/game/presentation/widgets/legal_pawn_emphasis.dart';
 import 'dart:math' as math;
+
+import '../../../features/game/presentation/widgets/legal_pawn_emphasis.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -26,9 +27,9 @@ class MatchPawnLayer extends StatefulWidget {
     required this.isTurnResolutionPending,
     required this.aiPlayers,
     required this.shakeKeys,
-    required this.widget.reduceMotion,
+    required this.reduceMotion,
     required this.lastLandingPlan,
-    required this.widget.landingSequence,
+    required this.landingSequence,
     required this.onMove,
     required this.onInvalidMove,
   });
@@ -39,9 +40,9 @@ class MatchPawnLayer extends StatefulWidget {
   final bool isTurnResolutionPending;
   final Set<PlayerColor> aiPlayers;
   final Map<String, GlobalKey<ShakeFeedbackWrapperState>> shakeKeys;
-  final bool widget.reduceMotion;
+  final bool reduceMotion;
   final MatchMovePresentationPlan? lastLandingPlan;
-  final int widget.landingSequence;
+  final int landingSequence;
   final ValueChanged<int> onMove;
   final ValueChanged<int> onInvalidMove;
 
@@ -89,7 +90,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         isMoving: true,
         startProgress: -1,
         endProgress: captured,
-        animationValue: 1 - animations.retreatFraction(captured),
+        animationValue: 1 - widget.animations.retreatFraction(captured),
       );
     }
     return PawnAnimator.position(
@@ -150,7 +151,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
 
   bool _isRestingHome(LudoPlayer player, int pawn) =>
       player.pawnProgress[pawn] == finishProgress &&
-      !widget.widget.animations.pawn.matches(player.color, pawn);
+      !widget.animations.pawn.matches(player.color, pawn);
 
   Iterable<Widget> _homeTokens(LudoPlayer player) sync* {
     final finished = [
@@ -177,7 +178,7 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         child: IgnorePointer(
           child: Semantics(
             label:
-                '${player.color.name} · ${finished.length}/${widget.widget.game.configuration.finishTarget} home',
+                '${player.color.name} · ${finished.length}/${widget.game.configuration.finishTarget} home',
             hidden: index != 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -220,12 +221,12 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         !widget.aiPlayers.contains(color) && color == widget.game.activePlayer;
     final canMove = !widget.animations.isDiceAnimating &&
         !widget.animations.movement.isAnimating &&
-        !isTurnResolutionPending &&
+        !widget.isTurnResolutionPending &&
         isHumanTurn &&
         legalIndices.contains(pawnIndex);
     final canExplainInvalidMove = !widget.animations.isDiceAnimating &&
         !widget.animations.movement.isAnimating &&
-        !isTurnResolutionPending &&
+        !widget.isTurnResolutionPending &&
         isHumanTurn &&
         widget.game.diceValue != null &&
         !legalIndices.contains(pawnIndex);
