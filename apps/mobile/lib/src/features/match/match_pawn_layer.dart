@@ -182,7 +182,8 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         child: IgnorePointer(
           child: Semantics(
             label:
-                '${player.color.name} · ${finished.length}/${widget.game.configuration.finishTarget} home',
+                '${player.color.name} · ${finished.length}/'
+                '${widget.game.configuration.finishTarget} home',
             hidden: index != 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -235,11 +236,13 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
         isHumanTurn &&
         widget.game.diceValue != null &&
         !legalIndices.contains(pawnIndex);
-    final moving =
-        widget.animations.pawn.matches(color, pawnIndex) && widget.animations.approach < 1;
-    final steps = widget.animations.pawn.endProgress - widget.animations.pawn.startProgress;
-    final hop =
-        moving ? math.sin(math.pi * ((widget.animations.approach * steps) % 1)) : 0.0;
+    final moving = widget.animations.pawn.matches(color, pawnIndex) &&
+        widget.animations.approach < 1;
+    final steps = widget.animations.pawn.endProgress -
+        widget.animations.pawn.startProgress;
+    final hop = moving
+        ? math.sin(math.pi * ((widget.animations.approach * steps) % 1))
+        : 0.0;
     final stretch = 1 + .08 * hop;
     final isCurrentPlayer = color == widget.game.activePlayer;
     final friendly = occupants
@@ -259,7 +262,10 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
               : canvasPoint.x + offset.dx,
           canvasPoint.y + offset.dy,
         ) +
-        Offset(0, canMove && legalIndices.length > 1 && !widget.reduceMotion ? -3 : 0);
+        Offset(
+          0,
+          canMove && legalIndices.length > 1 && !widget.reduceMotion ? -3 : 0,
+        );
 
     // The canvas is scaled to fit the phone. Expand the design-space hitbox
     // inversely so its transformed physical bounds never fall below 48×48 dp.
@@ -313,12 +319,15 @@ class _MatchPawnLayerState extends State<MatchPawnLayer> {
                     child: Transform.rotate(
                       angle: widget.animations.pawn.color == color &&
                               widget.animations.pawn.pawnIndex == pawnIndex
-                          ? math.sin(widget.animations.movement.value * math.pi * 2) *
+                          ? math.sin(
+                                widget.animations.movement.value * math.pi * 2,
+                              ) *
                               0.08
                           : 0,
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey(
-                          'landing-${color.name}-$pawnIndex-${widget.lastLandingPlan?.player == color && widget.lastLandingPlan?.pawnIndex == pawnIndex ? widget.landingSequence : 0}',
+                          'landing-${color.name}-$pawnIndex-'
+                          '${widget.lastLandingPlan?.player == color && widget.lastLandingPlan?.pawnIndex == pawnIndex ? widget.landingSequence : 0}',
                         ),
                         tween: Tween(
                           begin: (widget.lastLandingPlan?.player == color &&
