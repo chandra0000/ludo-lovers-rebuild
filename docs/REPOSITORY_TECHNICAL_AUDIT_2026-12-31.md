@@ -20,7 +20,7 @@ The physical Android acceptance protocol explicitly remains pending. Emulator/wi
 
 ### P1 — Dependency update PR #104 is not validated
 
-The 2026-12-25 dependency-update run failed at dependency resolution in the Flutter foundation workflow. The deterministic match simulation also failed at its dependency-resolution step. The match simulation itself did not execute. Do not treat these as gameplay-rule failures or merge the update based on dependency-security status alone.
+The 2026-12-25 dependency-update run failed because the update selected `audioplayers 6.8.1`, which requires Flutter SDK `>=3.44.0`, while the repository workflows pin Flutter `3.35.7`. The deterministic match simulation failed for the same dependency-resolution reason and did not execute. This is a dependency/SDK compatibility failure, not a gameplay-rule failure. Keep the dependency on a release compatible with the pinned SDK, or make a separately planned Flutter SDK upgrade with the full CI/device acceptance matrix.
 
 ### P1 — Performance PRs #151 and #152 need evidence
 
@@ -55,6 +55,6 @@ Current open work includes Android multi-mode scenario timeout investigation (#1
 ## Verification record
 
 - Main dependency-security workflow: successful on 2026-12-28.
-- Dependency-update PR #104: dependency resolution failed in observed Flutter and simulation jobs on 2026-12-25.
+- Dependency-update PR #104: dependency resolution failed in observed Flutter and simulation jobs on 2026-12-25 because audioplayers 6.8.1 requires Flutter >=3.44.0 but CI pins 3.35.7.
 - PR #151 and #152: open at audit time; no performance acceptance evidence was established by this review.
 - Physical-device acceptance: pending according to the repository protocol.
