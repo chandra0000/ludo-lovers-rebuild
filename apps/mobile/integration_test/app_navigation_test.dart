@@ -8,6 +8,7 @@ import 'package:ludo_lovers/src/app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../test/support/local_mode_navigation.dart';
 import '../test/support/setup_navigation.dart';
+import '../test/support/settings_navigation.dart';
 import '../test/support/wait_for_board_artwork.dart';
 import '../test/support/suite_semantics.dart';
 import 'package:ludo_lovers/src/features/match/match_screen.dart';
@@ -124,6 +125,10 @@ void main() {
       expect(find.byKey(const Key('open_game_setup')), findsOneWidget);
 
       final lobby = tester.state(find.byType(HomeScreen));
+      await verifySettingsRoundTrip(
+        tester,
+        capture: (name) => capture(tester, name),
+      );
       final rulesHelp = find.byKey(const Key('open_play_guide'));
       await tester.ensureVisible(rulesHelp);
       await tester.tap(rulesHelp);

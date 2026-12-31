@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ludo_lovers/src/features/home/home_route_coordinator.dart';
+import 'package:ludo_lovers/src/navigation/app_route_coordinator.dart';
 
 void main() {
   test('one route remains exclusive through its asynchronous return reload',
       () async {
-    final coordinator = HomeRouteCoordinator();
+    final coordinator = AppRouteCoordinator();
     final returned = Completer<void>();
     final reloaded = Completer<void>();
     var openings = 0;
@@ -34,7 +34,7 @@ void main() {
   });
 
   test('a failed route releases the guard and retains its error', () async {
-    final coordinator = HomeRouteCoordinator();
+    final coordinator = AppRouteCoordinator();
     await expectLater(
       coordinator.open(() async => throw StateError('route failed')),
       throwsStateError,
@@ -49,7 +49,7 @@ void main() {
 
   test('disposal rejects late actions without interrupting the active future',
       () async {
-    final coordinator = HomeRouteCoordinator();
+    final coordinator = AppRouteCoordinator();
     final pending = Completer<void>();
     final first = coordinator.open(() => pending.future);
     coordinator.dispose();

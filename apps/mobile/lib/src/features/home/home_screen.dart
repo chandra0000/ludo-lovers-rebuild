@@ -11,9 +11,10 @@ import '../match/royal_backdrop.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../setup/game_setup_screen.dart';
 import '../setup/mode_selection_screen.dart';
+import '../settings/settings_screen.dart';
 import 'home_storage_controller.dart';
 import 'home_storage_status.dart';
-import 'home_route_coordinator.dart';
+import '../../navigation/app_route_coordinator.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -34,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HomeStorageController _storage;
   SavedMatch? get _savedMatch => _storage.savedMatch;
   String? get _playerName => _storage.names[PlayerColor.orange];
-  final _routes = HomeRouteCoordinator();
+  final _routes = AppRouteCoordinator();
   bool get _canResumeSaved =>
       _storage.ready &&
       _savedMatch != null &&
@@ -188,6 +189,21 @@ class _HomeScreenState extends State<HomeScreen> {
                                     style: AppTypography.heading,
                                   ),
                               ],
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('open_app_settings'),
+                            tooltip: 'Settings',
+                            onPressed: () => _openRoute(
+                              (_) => SettingsScreen(
+                                setupAvailable: _storage.ready,
+                                allowInternalModes: widget.allowInternalModes,
+                              ),
+                              onReturn: _reloadLobby,
+                            ),
+                            icon: const Icon(
+                              Icons.settings_outlined,
+                              color: _gold,
                             ),
                           ),
                         ],
